@@ -52,7 +52,7 @@ python3 -m venv "$HOME/.venv-pycmf-v1"
 source "$HOME/.venv-pycmf-v1/bin/activate"
 python -m pip install \
   'pycmf @ git+https://github.com/QuantumLab-HCMUS/pyCMF-v1.git@8d4ed33438d8264a01543cd35e27dce6ba410c4a' \
-  'pyscf==2.15.1' pandas openpyxl basis-set-exchange pytest
+  'pyscf==2.15.1' pandas openpyxl matplotlib basis-set-exchange pytest
 python -c 'import pycmf, pyscf; print(pycmf.__file__, pyscf.__version__)'
 ```
 
@@ -76,6 +76,49 @@ selection rules. Its iteration history now reports the v1 commutator residual.
 `shared/mp2_embed.py` and `shared/dft_embedding.py` use v1 SPADE and CL while
 retaining PySCF's one-shot UMP2. Standalone reference methods still use PySCF.
 Archive and experiment directories are outside the benchmark migration.
+
+### Running a benchmark on a personal computer
+
+In VS Code, select the pyCMF-v1 environment with **Python: Select Interpreter**.
+Open a benchmark's `input_local.py`, edit the settings at the top and choose
+**Run Python File**. For example, from the repository root in a terminal:
+
+```bash
+python benchmarks/dipole_cccbdb/input_local.py
+python benchmarks/dipole_cccbdb/input_local.py --profile job --dry-run
+```
+
+Both profiles run the existing benchmark drivers with the selected interpreter.
+`PROFILE = "quick"` is the default and runs the small case in the table.
+`PROFILE = "job"` uses the selected job's scientific defaults and the local
+`THREADS` and `MAX_MEMORY_MB`. Use the settings in each file (for example,
+`MOLECULES`, `ALPHA_PAIRS`, `ACTIVE_COUNTS` or `DISTANCES`) to select the
+cases. In particular, an SIE scaling run uses the listed alpha pairs instead
+of submitting all 81 tasks. Its job profile runs the usual scaling summary.
+
+| Local input | Default quick case | Job selections |
+| --- | --- | --- |
+| [aldehyde_cl](benchmarks/aldehyde_cl/input_local.py) | Neutral aldehyde, OBDH, 3 active atoms, No CL and CL1 | MP2/OBDH, geometry, charge, spin, active region, shells |
+| [hexanol_cl](benchmarks/hexanol_cl/input_local.py) | OBDH, 2 active atoms, No CL and CL1 | MP2/OBDH, active region, shells |
+| [dimmer_cl](benchmarks/dimmer_cl/input_local.py) | OBMP2, AA, R/R0 = 1, counterpoise | MP2/OBMP2/CCSD(T), R/R0 grid |
+| [dipole_152](benchmarks/dipole_152/input_local.py) | AlH₂, OB job family | SP/NSP, CCSD/DFT/OB job family, molecules, estimator |
+| [dipole_cccbdb](benchmarks/dipole_cccbdb/input_local.py) | HF, OB job family | CCSD/DFT/OB job family, molecules, estimator |
+| [dipole_dissociation](benchmarks/dipole_dissociation/input_local.py) | FH at 0.75 and 1.00 Å, OB job family | CCSD/DFT/OB job family, systems, distances |
+| [torsional_pes](benchmarks/torsional_pes/input_local.py) | Ethanol, OBDH, CL1, 0°, 60°, 180° | MP2/OBDH, molecules, angles, shells |
+| [sie4x4](benchmarks/sie4x4/input_local.py) | Scaling v2, He₂⁺ at R/R0 = 1, alpha (0.5, 0.4), 6-31G | Scaling v2, DFT job, scaling v1 or standard, systems, points, alpha pairs |
+| [mipc](benchmarks/mipc/input_local.py) | MP2 complex driver, DFT grid level 0 | MP2/OBMP2/OBDH/PBE0/B2PLYP, complex/cation/ligands |
+| [retinal](benchmarks/retinal/input_local.py) | Embedded OBMP2, DFT grid level 0 | Existing OBMP2 driver and geometry |
+
+The other quick cases use STO-3G. The aldehyde MP2 job profile requires the
+3.0R0 geometry, so set `XYZ` to the user's copy of that file. The large job
+bases require enough local memory and disk space. `MAX_MEMORY_MB` is PySCF's
+memory hint. The SIE4×4 entry uses the Python benchmark drivers.
+
+Each run writes to a fresh `results/<benchmark>/local/<timestamp>/` directory.
+The driver command and its output are echoed to the terminal and recorded in
+`local.log`. Driver-generated per-point logs, checkpoints and result tables
+stay in the same run directory. Use `--output-dir` to select another new
+directory. Logs and outputs from the default local path are ignored by Git.
 
 ### Density and dipole from embedded OB solutions
 

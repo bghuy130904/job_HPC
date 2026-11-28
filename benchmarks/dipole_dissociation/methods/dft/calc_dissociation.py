@@ -90,12 +90,12 @@ def _lazy_imports():
 
 
 # ----------------------------------------------------------------------
-def build_mol(atoms, r, max_memory):
+def build_mol(atoms, r, max_memory, basis=None):
     mol = gto.Mole()
     mol.atom = [(atoms[0], (0., 0., 0.)), (atoms[1], (0., 0., float(r)))]
     mol.charge = 0
     mol.spin = 0
-    mol.basis = BASIS
+    mol.basis = BASIS if basis is None else basis
     mol.max_memory = max_memory
     mol.verbose = 0
     mol.build()
@@ -326,10 +326,10 @@ ANALYTIC = {"uhf", "pbe0", "b3lyp"}      # bien phan -> mat do cho dipole dung
 
 
 # ----------------------------------------------------------------------
-def run_curve(system, atoms, rs, methods, max_memory, outdir):
+def run_curve(system, atoms, rs, methods, max_memory, outdir, *, basis=None):
     """Quet ca hai chieu roi tinh property tren nghiem thap nhat."""
     rs = sorted(rs)
-    mols = {r: build_mol(atoms, r, max_memory) for r in rs}
+    mols = {r: build_mol(atoms, r, max_memory, basis) for r in rs}
 
     # --- pha 1: chi SCF, ba cach, ca hai chieu ---
     print(f"[{system}] pha 1: SCF forward/backward/scan tren {len(rs)} diem", flush=True)
@@ -455,6 +455,9 @@ def main():
                     choices=list(METHODS))
     ap.add_argument("--max-memory", type=int,
                     default=int(os.environ.get("PYSCF_MAX_MEMORY", "24000")))
+    ap.add_argument("--basis", help="Override the per-element default basis.")
+    ap.add_argument("--distances", nargs="+", type=float,
+                    help="Select distances already present in the input (Angstrom).")
     ap.add_argument("--merge", action="store_true")
     ap.add_argument("--output-xlsx", default=None)
     ap.add_argument("--ref-json", default=None)
@@ -478,7 +481,14 @@ def main():
         if s not in systems:
             print(f"[CANH BAO] khong co he {s} trong input"); continue
         pts = sorted(systems[s]); atoms = pts[0][1]
-        run_curve(s, atoms, [r for r, _ in pts], args.methods, args.max_memory, args.outdir)
+        distances = [r for r, _ in pts]
+        if args.distances is not None:
+            missing = set(args.distances) - set(distances)
+            if missing:
+                ap.error(f'Unknown distances for {s}: {sorted(missing)}')
+            distances = sorted(set(args.distances))
+        run_curve(s, atoms, distances, args.methods, args.max_memory, args.outdir,
+                  basis=args.basis)
 
     do_merge(args.outdir, out_xlsx, args.ref_json)
 

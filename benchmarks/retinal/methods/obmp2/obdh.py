@@ -1,3 +1,4 @@
+import os
 import time
 from pyscf import scf, gto
 import sys
@@ -55,14 +56,14 @@ H        4.4296316148      1.8838757773     -4.1588179306
 mol.charge = 2
 mol.spin = 0
 mol.verbose = 4
-mol.basis = 'def2-tzvp'
-mol.max_memory = 90000
+mol.basis = os.environ.get('JOB_HPC_LOCAL_BASIS', 'def2-tzvp')
+mol.max_memory = int(os.environ.get('JOB_HPC_LOCAL_MAX_MEMORY', 90000))
 mol.build()
 
 print("\n\n>>>>>>>> CHẠY CHẾ ĐỘ: CÓ EMBEDDING & TRUNCATION <<<<<<<<")
 mf_emb = scf.UHF(mol).density_fit()
-mf_emb.max_memory = 90000            
-mf_emb.with_df.max_memory = 90000    
+mf_emb.max_memory = mol.max_memory
+mf_emb.with_df.max_memory = mol.max_memory
 mf_emb.run()
 mppp_emb = embedded_ob(
     mf_emb, 'obmp2', alpha=(0.53, 0.39), active_atoms=[i for i in range(8)],

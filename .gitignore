@@ -10,3 +10,4 @@
 slurm-*
 __pycache__/
 *.pyc
+/results/*/local/

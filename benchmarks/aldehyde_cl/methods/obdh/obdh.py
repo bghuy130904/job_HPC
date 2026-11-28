@@ -116,8 +116,13 @@ def main():
     parser.add_argument('--shells', type=int, nargs='+', choices=(0, 1, 2, 3),
                         default=[0, 1, 2, 3], help='0 = No CL; 1/2/3 = CL shell count.')
     parser.add_argument('--resume', action='store_true')
+    parser.add_argument('--active-counts', type=int, nargs='+', choices=COUNTS,
+                        default=COUNTS, help='Select the sizes of the active regions.')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
+    counts = args.active_counts
+    if len(set(counts)) != len(counts):
+        parser.error('--active-counts must not contain duplicates.')
     if len(set(args.shells)) != len(args.shells):
         parser.error('--shells must not contain duplicates.')
     cases = [(label, shell) for label, shell in CASES if (shell or 0) in args.shells]
@@ -130,15 +135,15 @@ def main():
         parser.error('AX and AC must be between 0 and 1.')
     atom = read_xyz(args.xyz)
     config = {key: value for key, value in vars(args).items()
-              if key not in ('xyz', 'output', 'resume', 'dry_run')}
+              if key not in ('xyz', 'output', 'resume', 'dry_run', 'active_counts')}
     config['solver_backend'] = 'pycmf-v1'
     config['atom'] = atom
-    config['active_atom_counts'] = COUNTS
+    config['active_atom_counts'] = counts
     config['shells'] = [shell for _, shell in cases]
     if args.dry_run:
         print(json.dumps(config, indent=2))
         for label, shell in cases:
-            for count, fragment in zip(COUNTS, LABELS):
+            for count, fragment in ((n, LABELS[COUNTS.index(n)]) for n in counts):
                 print(f'{label:18s} {fragment:8s} active_atoms={list(range(count))}')
         return 0
     output = args.output.resolve()
@@ -147,8 +152,8 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     meta_path = output.with_suffix('.meta.json')
     log_dir = output.parent / (output.stem + '_logs')
-    data = {'active_atom_counts': COUNTS,
-            'results': {label: [None] * len(COUNTS) for label, _ in cases}}
+    data = {'active_atom_counts': counts,
+            'results': {label: [None] * len(counts) for label, _ in cases}}
     meta = {'config': config, 'cases': {}}
     if output.exists() or meta_path.exists():
         if not args.resume:
@@ -161,7 +166,7 @@ def main():
         meta = previous
         # Recover accepted energies from the sidecar, even if interrupted between writes.
         for label, shell in cases:
-            for i, count in enumerate(COUNTS):
+            for i, count in enumerate(counts):
                 prior = meta['cases'].get(f'{shell or 0}_{count}', {})
                 if prior.get('status') == 'converged':
                     data['results'][label][i] = prior['energy']
@@ -175,7 +180,7 @@ def main():
     if env.get('TMPDIR'):
         Path(env['TMPDIR']).mkdir(parents=True, exist_ok=True)
     for label, shell in cases:
-        for i, count in enumerate(COUNTS):
+        for i, count in enumerate(counts):
             key = f'{shell or 0}_{count}'
             if data['results'][label][i] is not None:
                 print(f'SKIP {label}, atoms={count}: already converged', flush=True)
@@ -203,7 +208,7 @@ def main():
                 print(f'FAILED: {result.get("error", "worker error")}; see {log_path}', file=sys.stderr)
                 return 1
             print(f'OK {label}, atoms={count}: E_total={result["energy"]:.12f} Eh', flush=True)
-    print(f'Completed all {len(COUNTS) * len(cases)} points: {output}', flush=True)
+    print(f'Completed all {len(counts) * len(cases)} points: {output}', flush=True)
     return 0
 
 
