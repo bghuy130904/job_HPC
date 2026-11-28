@@ -26,13 +26,10 @@ from pyscf import lib, scf, dft, mp as pyscf_mp
 from pathlib import Path
 import sys
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pycmf.embed.cl import concentric_localization
-from shared.projection import (
-    build_density_matrix, build_embedding_potential, run_full_dft, spade_partition,
-)
+from projection import (build_density_matrix, build_embedding_potential,
+                        run_full_dft, spade_partition)
 
 def _cl_truncate(mf_emb, mol, atom_indices_A, n_shells, mu_threshold=1e5, verbose=True):
     """Cắt không gian virtual bằng Concentric Localization, ghi đè MO của mf_emb."""

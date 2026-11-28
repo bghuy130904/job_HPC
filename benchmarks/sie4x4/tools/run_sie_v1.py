@@ -16,8 +16,7 @@ import pyscf
 from pyscf import df, dft, gto, lib, mp, scf
 
 HERE = Path(__file__).resolve().parent.parent
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(HERE.parents[1] / 'shared'))
 POINTS = ['R_1.0', 'R_1.25', 'R_1.5', 'R_1.75']
 DL = 'dissociation_limit'
 REF = dict(zip(['H2_plus_He', 'He2_plus', 'NH3_2_plus', 'H2O_2_plus'],
@@ -209,7 +208,7 @@ def hf_orbital_carrier(mf):
 
 
 def ob_candidate(mol, groups, seed, source, method, cfg):
-    from shared.ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
+    from ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
     name, mf, _ = seed
     row = dict(stage=method, source=source, guess=name, valid=False)
     try:
@@ -364,7 +363,7 @@ def main(default_methods=None):
     config['driver_sha256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     config['input_sha256'] = hashlib.sha256(cfg.input.read_bytes()).hexdigest()
     if any(m in cfg.methods for m in ['obdh','obmp2']):
-        from shared.ob_backend import source_fingerprint
+        from ob_backend import source_fingerprint
         config['pycmf_core_sha256'] = source_fingerprint()
     fingerprint = hashlib.sha256(json.dumps(config,sort_keys=True).encode()).hexdigest()
     (cfg.outdir/'config.json').write_text(json.dumps(config,indent=2))

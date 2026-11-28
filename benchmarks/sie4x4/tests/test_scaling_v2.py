@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -13,7 +14,8 @@ import numpy as np
 import pandas as pd
 from pyscf import df, lib
 
-from benchmarks.sie4x4.tools import run_sie_v2 as sie
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
+import run_sie_v2 as sie
 
 
 class ReportingTests(unittest.TestCase):

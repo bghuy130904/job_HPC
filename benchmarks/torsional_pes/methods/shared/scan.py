@@ -13,8 +13,6 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = ROOT.parents[1]
-if not __package__:
-    sys.path.insert(0, str(REPO))
 KCAL = 627.5094740631
 
 
@@ -72,7 +70,7 @@ def dft_term(alpha):
 
 
 def backend_sources(method):
-    from shared.ob_backend import source_hashes
+    from ob_backend import source_hashes
 
     hashes = source_hashes()
     if method == 'mp2':
@@ -89,7 +87,8 @@ def worker(config_path, phi, ns, point_path):
         import numpy as np
         import pyscf
         from pyscf import gto, scf, lib
-        from shared.ob_backend import embedded_ob, orbital_counts
+        sys.path.insert(0, str(REPO / 'shared'))
+        from ob_backend import embedded_ob, orbital_counts
         lib.num_threads(config['threads'])
         scf_records = []
         original_kernel = scf.hf.SCF.kernel
@@ -122,7 +121,7 @@ def worker(config_path, phi, ns, point_path):
                 cycles=config['ob_cycles'], tol=config['ob_tol'],
             )
         else:
-            from shared.mp2_embed import UMP2_CL
+            from mp2_embed import UMP2_CL
             calc = UMP2_CL(mf, frozen=0)
             calc.xc_env = config['xc_env']
             calc.use_embed = calc.use_cl = True
@@ -234,6 +233,7 @@ def main(method=None):
             p.error('Resume configuration differs from the saved run.')
     if a.resume:
         import pyscf
+        sys.path.insert(0, str(REPO / 'shared'))
         hashes = backend_sources(a.method)
         for point in meta['points'].values():
             if point.get('status') != 'converged':

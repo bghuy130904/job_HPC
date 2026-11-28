@@ -2,11 +2,14 @@
 import argparse
 import contextlib
 import io
+from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 import numpy as np
 from pyscf import dft,gto
-from benchmarks.sie4x4.tools import run_sie_v1 as sie
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import run_sie_v1 as sie
 
 
 class BenchmarkAdapterTests(unittest.TestCase):

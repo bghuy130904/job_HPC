@@ -9,8 +9,7 @@ import sys
 import time
 import traceback
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
 
 COUNTS = [3, 7, 11, 15, 19, 23, 27]
 LABELS = ['CHO', 'CHO+(CH=CH)1', 'CHO+(CH=CH)2', 'CHO+(CH=CH)3',
@@ -54,7 +53,7 @@ def worker(config_path, count, shell, result_path):
         from pyscf import gto, scf, lib
         import pyscf
         from pycmf import embed
-        from shared.ob_backend import embedded_ob, orbital_counts, source_fingerprint
+        from ob_backend import embedded_ob, orbital_counts, source_fingerprint
         lib.num_threads(config['threads'])
         mol = gto.M(
             atom=config['atom'],

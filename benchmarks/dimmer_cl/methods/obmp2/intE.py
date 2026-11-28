@@ -30,8 +30,8 @@ from pyscf import lib, scf, gto, ao2mo
 # ==============================================================================
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-if not __package__:
-    sys.path.insert(0, str(REPO_ROOT))
+SHARED_DIR = REPO_ROOT / 'shared'
+sys.path.insert(0, str(SHARED_DIR))
 INPUT_FILE = Path(os.environ.get('INPUT_FILE', str(Path(__file__).resolve().parents[2] / 'inputs/aad.json')))
 CONFIG = json.loads(INPUT_FILE.read_text())
 METHOD = os.environ.get('METHOD', 'obmp2').lower()
@@ -67,11 +67,11 @@ HARTREE_TO_KCAL = 627.509474
 MONOMER_A_RAW = CONFIG['MONOMER_A_RAW']
 MONOMER_B_RAW = CONFIG['MONOMER_B_RAW']
 
-from shared.ob_backend import embedded_ob, orbital_counts
-from shared.projection import stabilize_scf
+from ob_backend import embedded_ob, orbital_counts
+from projection import stabilize_scf
 
 if METHOD == 'mp2':
-    from shared.mp2_embed import UMP2_CL
+    from mp2_embed import UMP2_CL
 
 
 def configure_scratch_directory():

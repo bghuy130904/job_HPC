@@ -3,9 +3,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from benchmarks.dipole_152.tools.run_dipole import main as run_main
+ENGINE = ROOT.parent / 'dipole_152' / 'tools'
+sys.path.insert(0, str(ENGINE))
+from run_dipole import main as run_main
 
 
 def main(default_methods=None):

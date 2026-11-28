@@ -7,11 +7,9 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from benchmarks.sie4x4.tools import run_sie_v1 as sie
-
-# The legacy ORCA collector also supports invocation as a standalone script.
-with patch.object(sys, 'path', [str(sie.HERE / 'tools'), *sys.path]):
-    from benchmarks.sie4x4.tools.collect_SIE4x4 import parse
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import run_sie_v1 as sie
+from collect_SIE4x4 import parse
 
 
 class ProtocolTests(unittest.TestCase):

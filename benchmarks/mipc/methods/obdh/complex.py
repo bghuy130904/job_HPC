@@ -3,9 +3,8 @@ from pyscf import scf, gto
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from shared.ob_backend import embedded_ob
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
+from ob_backend import embedded_ob
 
 mol = gto.Mole()
 mol.atom = '''

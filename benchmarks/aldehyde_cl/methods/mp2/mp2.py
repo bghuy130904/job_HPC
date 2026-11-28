@@ -61,8 +61,7 @@ def read_xyz(path):
 
 
 SHARED_DIR = Path(__file__).resolve().parents[4] / 'shared'
-if not __package__:
-    sys.path.insert(0, str(SHARED_DIR.parent))
+sys.path.insert(0, str(SHARED_DIR))
 
 
 def worker(config_path, count, shell, result_path):
@@ -75,12 +74,10 @@ def worker(config_path, count, shell, result_path):
         from pyscf import gto, scf, lib
         import pyscf
         from pycmf.embed import cl, partition
-        from shared import projection
+        import projection
         if Path(config['module_file']).resolve() == (SHARED_DIR / 'mp2_embed.py').resolve():
-            from shared import mp2_embed as module
+            import mp2_embed as module
         else:
-            # Preserve sibling imports used by externally supplied legacy modules.
-            sys.path.insert(0, str(SHARED_DIR))
             spec = importlib.util.spec_from_file_location('mp2_embed_input', config['module_file'])
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
@@ -208,7 +205,7 @@ def main():
             )
         import pyscf
         from pycmf.embed import cl, partition
-        from shared import projection
+        import projection
         current_sources = {str(Path(m.__file__).resolve()):
                            hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
                            for m in (cl, partition, projection)}

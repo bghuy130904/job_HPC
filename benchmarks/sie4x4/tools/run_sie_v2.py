@@ -19,10 +19,7 @@ import pandas as pd
 import pyscf
 from pyscf import df, dft, lib
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-
-from benchmarks.sie4x4.tools import run_sie_v1 as base
+import run_sie as base
 
 PROTOCOL = 'scaling_v2'
 LAYOUT = 'independent_baseline_and_diagnostics_v1'
@@ -293,7 +290,7 @@ def energy_components(mf, dm, alpha):
 
 
 def ob_run(mol, groups, seed, source, cfg, ob_aux, one_shot=False):
-    from shared.ob_backend import IterationTrace, molecular_ob
+    from ob_backend import IterationTrace, molecular_ob
     method = 'obdh_1st' if one_shot else 'obdh'
     scope=seed.get('result_scope','diagnostic' if seed.get('provenance') else 'baseline')
     path=seed.get('initialization_path',f'current_{source}_scf')
@@ -431,7 +428,7 @@ def orbital_probes(mol, groups, carrier, source, guess, cfg, ob_aux):
     density terms are recalculated. Only the selected directions are tested.
     """
     from scipy.linalg import expm
-    from shared.ob_backend import molecular_ob
+    from ob_backend import molecular_ob
     rng = np.random.default_rng(1729)
     original_coeff = np.asarray(carrier.mo_coeff).copy()
     occ = np.asarray(carrier.mo_occ)
@@ -814,7 +811,7 @@ def main():
           'C4 compares this with full OBDH from the identical DFT orbital state. '
           'NEIGHBOR/RESTART: additional diagnostics, NEVER replacements for primary energies. '
           'Formal OB Hessian stability is not implemented; no status means PDF C1-C4 is fully certified.',flush=True)
-    from shared.ob_backend import source_fingerprint
+    from ob_backend import source_fingerprint
     cfg.pyscf_version = pyscf.__version__
     cfg.pycmf_core_sha256 = source_fingerprint()
     configure_neighbors(cfg)
