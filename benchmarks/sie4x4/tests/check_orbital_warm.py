@@ -8,8 +8,10 @@ from pathlib import Path
 import sys
 import numpy as np
 from pyscf import lib
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-import run_sie_v1 as sie
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from benchmarks.sie4x4.tools import run_sie_v1 as sie
 
 
 def main():

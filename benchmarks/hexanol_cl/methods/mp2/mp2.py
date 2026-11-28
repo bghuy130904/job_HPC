@@ -60,7 +60,8 @@ def read_xyz(path):
 
 
 SHARED_DIR = Path(__file__).resolve().parents[4] / 'shared'
-sys.path.insert(0, str(SHARED_DIR))
+if not __package__:
+    sys.path.insert(0, str(SHARED_DIR.parent))
 
 
 def worker(config_path, count, shell, result_path):
@@ -71,10 +72,12 @@ def worker(config_path, count, shell, result_path):
         from pyscf import gto, scf, lib
         import pyscf
         from pycmf.embed import cl, partition
-        import projection
+        from shared import projection
         if Path(config['module_file']).resolve() == (SHARED_DIR / 'mp2_embed.py').resolve():
-            import mp2_embed as module
+            from shared import mp2_embed as module
         else:
+            # Preserve sibling imports used by externally supplied legacy modules.
+            sys.path.insert(0, str(SHARED_DIR))
             spec = importlib.util.spec_from_file_location('mp2_embed_input', config['module_file'])
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
@@ -171,7 +174,7 @@ def main():
             parser.error('Resume settings differ from the saved configuration.')
         import pyscf
         from pycmf.embed import cl, partition
-        import projection
+        from shared import projection
         current_sources = {str(Path(m.__file__).resolve()):
                            hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
                            for m in (cl, partition, projection)}

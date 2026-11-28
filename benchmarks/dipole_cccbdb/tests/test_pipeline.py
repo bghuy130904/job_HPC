@@ -1,5 +1,4 @@
 """Dataset/launcher integration checks; no HPC submission or PySCF required."""
-import importlib.util
 import json
 import math
 import re
@@ -11,6 +10,9 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from benchmarks.dipole_152.tools import run_dipole
+from benchmarks.dipole_cccbdb.tools import cccbdb_driver as driver
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ['HF', 'HCl', 'CO', 'HCN', 'H2O', 'NH3', 'H2CO', 'H2S', 'SO2', 'OCS',
@@ -56,11 +58,6 @@ class DatasetTests(unittest.TestCase):
 
 class EntryPointTests(unittest.TestCase):
     def test_dataset_defaults_and_cli_overrides(self):
-        spec = importlib.util.spec_from_file_location('cccbdb_test_driver', ROOT / 'tools/cccbdb_driver.py')
-        driver = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(driver)
-        import run_dipole
-
         def capture(methods):
             return run_dipole.parser(methods).parse_args()
 
@@ -142,8 +139,6 @@ class SubmissionTests(unittest.TestCase):
                        SCRATCH_ROOT=str(root / 'scratch'), CODE_ROOT=str(ROOT.parents[1]),
                        PYCMF_V1_VENV=str(activate.parents[1]),
                        HDF5_USE_FILE_LOCKING='TRUE', ALPHA_X='0.50', ALPHA_C='0.40')
-            sys.path.insert(0, str(ROOT.parent / 'dipole_152/tools'))
-            import run_dipole
             for family in ('ccsd', 'dft', 'obdh'):
                 output = root / family
                 env['OUTPUT_DIR'] = str(output)

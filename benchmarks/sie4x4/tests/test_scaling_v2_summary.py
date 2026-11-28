@@ -1,13 +1,11 @@
 """Cross-Alpha diagnostics must not silently use a different orbital branch."""
 from pathlib import Path
 import json
-import sys
 import tempfile
 import unittest
 import pandas as pd
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-import summarize_sie_v2 as summary
+from benchmarks.sie4x4.tools import summarize_sie_v2 as summary
 
 
 class SummaryTests(unittest.TestCase):

@@ -5,8 +5,8 @@ and active atom indices. The driver translates monomer B along the original
 geometric-center separation. R is a dimensionless scale, not a distance in Å.
 
 One driver, `methods/obmp2/intE.py`, supports `METHOD=mp2` and `METHOD=obmp2`.
-MP2 imports `shared/mp2_embed.py` using `sys.path.insert`; OBMP2 uses the installed
-`pycmf.OBDH.OBMP2_CL`. No embedding implementation is copied into this benchmark.
+MP2 imports `shared.mp2_embed`. OBMP2 uses `shared.ob_backend` to call
+`pycmf.embed.EmbeddedOBMP2`.
 Both use the same geometry, ghost basis, active atom indices, B3LYP, mu=1e6,
 and CL with two shells. CP subtraction uses the kernel's total embedding energy.
 Each kernel is called once. Failed systems are recorded individually and leave

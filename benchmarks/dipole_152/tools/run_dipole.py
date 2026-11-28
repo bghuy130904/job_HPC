@@ -16,7 +16,8 @@ import traceback
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT.parents[1] / 'shared'))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 METHODS = ('uhf','ump2','obmp2','obdh','pbe','pbe0','b3lyp','b2plyp','dh_matched','ccsd','ccsd_t')
 SCHEMA = 2
 
@@ -279,7 +280,7 @@ class Calculation:
                         return dm0+scale*(np.asarray(pt.make_rdm1(ao_repr=True))-dm0)
             elif method in ('obmp2','obdh'):
                 from pyscf import df
-                from ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
+                from shared.ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
                 carrier=mf.copy()
                 if axis is not None and self.cfg['field_seed']=='ob':
                     z,zs=self.evaluate(method)
@@ -454,7 +455,7 @@ def run_case(config,index,name,props):
         for method in config['methods']:
             result['finite_field'][method]=calc.finite_fields(method)
     result.update(field_points=calc.points,scf_candidates=calc.candidates,seconds=time.time()-start)
-    from report_dipole import definitions
+    from benchmarks.dipole_152.tools.report_dipole import definitions
     result['complete']=all(r['valid'] and all(r['densities'].get(label,{}).get('valid',False)
         for label,field in definitions(r['method'],config['dipole'],[]) if field is None)
         for r in result['zero']) and all(r['valid'] for rs in result['finite_field'].values() for r in rs)
@@ -529,7 +530,7 @@ def main(default_methods=None):
     p=parser(default_methods);a=p.parse_args()
     print(f'Dipole START pid={os.getpid()} outdir={a.outdir.resolve()}',flush=True)
     if a.worker:return worker(a.worker[0],int(a.worker[1]),a.worker[2],a.threads,a.max_memory)
-    from report_dipole import collect
+    from benchmarks.dipole_152.tools.report_dipole import collect
     if a.merge:
         collect(a.outdir,a.ref_json,a.output_xlsx,excel=not a.no_excel);return 0
     if a.funcs:a.methods=a.funcs
@@ -560,7 +561,7 @@ def main(default_methods=None):
     import pyscf
     hashes={Path(__file__).name:file_hash(__file__)}
     if set(a.methods)&{'obdh','obmp2'}:
-        from ob_backend import source_hashes
+        from shared.ob_backend import source_hashes
         config['solver_backend'] = 'pycmf-v1'
         hashes.update(source_hashes())
     physical={k:v for k,v in config.items() if k not in ('threads','max_memory')}

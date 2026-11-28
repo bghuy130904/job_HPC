@@ -16,7 +16,8 @@ METHODS = ('uhf', 'ump2', 'pbe', 'pbe0', 'b3lyp', 'b2plyp',
 FIELDS = ('system', 'point', 'method', 'reference', 'energy_Ha',
           'converged', 'error')
 DEFAULT_INPUT = Path(__file__).resolve().parent.parent / 'inputs' / 'input.json'
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'shared'))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 
 def run_point(mol, cfg):
@@ -51,7 +52,7 @@ def run_point(mol, cfg):
                         post.kernel()
                         energy, converged = hf.e_tot + post.e_corr, hf.converged
                     else:
-                        from ob_backend import molecular_ob, obmp2_benchmark_energy
+                        from shared.ob_backend import molecular_ob, obmp2_benchmark_energy
                         ob_df = df.DF(mol, auxbasis=df.make_auxbasis(mol, mp2fit=True))
                         post = molecular_ob(hf, name, alpha=cfg.alpha, cycles=cfg.ob_cycles,
                                             tol=cfg.ob_tol, grid=cfg.grid, ob_df=ob_df)

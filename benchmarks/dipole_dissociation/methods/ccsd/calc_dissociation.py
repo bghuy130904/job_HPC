@@ -77,12 +77,15 @@ OBDH_THRESH  = 1e-8
 OBDH_NITER   = 300
 
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+
+
 def _lazy_imports():
     global gto, scf, mp, cc, stabilize_scf, molecular_ob, obmp2_benchmark_energy
     from pyscf import gto, scf, mp, cc                      # noqa: F401
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
-    from projection import stabilize_scf
-    from ob_backend import molecular_ob, obmp2_benchmark_energy
+    from shared.projection import stabilize_scf
+    from shared.ob_backend import molecular_ob, obmp2_benchmark_energy
     if not hasattr(np.linalg, 'linalg'):
         np.linalg.linalg = np.linalg
 

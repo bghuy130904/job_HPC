@@ -1,11 +1,9 @@
 """Geometric invariants: actual torsion, rigid framework, O-H bond length."""
-import sys
 import unittest
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'methods/shared'))
-from scan import read_xyz, rotate_oh, dihedral
+from benchmarks.torsional_pes.methods.shared.scan import dihedral, read_xyz, rotate_oh
 import json
 
 class GeometryTests(unittest.TestCase):

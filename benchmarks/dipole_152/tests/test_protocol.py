@@ -1,6 +1,5 @@
 """Scientific validity and reporting regressions for the shared dipole protocol."""
 from pathlib import Path
-import sys
 import contextlib
 import io
 import tempfile
@@ -8,9 +7,8 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-import run_dipole as run
-import report_dipole as report
+from benchmarks.dipole_152.tools import report_dipole as report
+from benchmarks.dipole_152.tools import run_dipole as run
 
 
 class ProtocolTests(unittest.TestCase):
@@ -57,7 +55,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_obmp2_reporting_keeps_the_legacy_df_reference_energy(self):
         from pyscf import df, gto, scf
-        from ob_backend import molecular_ob, obmp2_benchmark_energy
+        from shared.ob_backend import molecular_ob, obmp2_benchmark_energy
 
         mol = gto.M(atom='F 0 0 0; H 0 0 0.9168', basis='sto-3g', verbose=0)
         mf = scf.UHF(mol).run(conv_tol=1e-10)

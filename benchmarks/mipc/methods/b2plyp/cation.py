@@ -1,6 +1,12 @@
 import time
 from pyscf import scf, gto
-from _dft_embed import DH_CL
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+
+from shared.dft_embedding import DH_CL
 
 mol = gto.Mole()
 mol.atom = '''

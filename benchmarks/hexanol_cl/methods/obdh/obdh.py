@@ -9,7 +9,8 @@ import sys
 import time
 import traceback
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 COUNTS = [2, 5, 8, 11, 14, 17, 21]
 LABELS = ['OH', 'CH2OH', 'C2H4OH', 'C3H6OH', 'C4H8OH', 'C5H10OH', 'C6H13OH']
@@ -50,7 +51,7 @@ def worker(config_path, count, shell, result_path):
         from pyscf import gto, scf, lib
         import pyscf
         from pycmf import embed
-        from ob_backend import embedded_ob, orbital_counts, source_fingerprint
+        from shared.ob_backend import embedded_ob, orbital_counts, source_fingerprint
         lib.num_threads(config['threads'])
         mol = gto.M(atom=config['atom'], unit='Angstrom', basis=config['basis'],
                     charge=0, spin=0, verbose=4, max_memory=config['max_memory'])

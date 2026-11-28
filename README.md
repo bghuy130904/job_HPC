@@ -26,7 +26,7 @@ The obdh dipole driver already supports UHF, UMP2, OBMP2 and OBDH through method
 - benchmarks/<benchmark>/methods/<method>/: calculation scripts; local helper imports stay beside their callers.
 - benchmarks/<benchmark>/jobs/<method>/: submission and merge scripts.
 - benchmarks/<benchmark>/tools/: input generators and collectors.
-- shared/: one implementation of common helper modules. MP2 embedding callers use sys.path.insert with the repository-relative shared directory; do not copy mp2_embed.py into benchmarks.
+- shared/: one implementation of common helpers, imported as `shared.<module>`.
 - results/<benchmark>/<method>/legacy/: existing result workbooks. Keep their names to preserve their history.
 - experiments/: exploratory scripts without an established benchmark.
 - archive/: earlier launchers and input variants; excluded from the main benchmark navigation.
@@ -52,9 +52,15 @@ python3 -m venv "$HOME/.venv-pycmf-v1"
 source "$HOME/.venv-pycmf-v1/bin/activate"
 python -m pip install \
   'pycmf @ git+https://github.com/QuantumLab-HCMUS/pyCMF-v1.git@8d4ed33438d8264a01543cd35e27dce6ba410c4a' \
-  'pyscf==2.15.1' pandas openpyxl basis-set-exchange pytest
+  'pyscf==2.15.1' pandas openpyxl matplotlib basis-set-exchange pytest
 python -c 'import pycmf, pyscf; print(pycmf.__file__, pyscf.__version__)'
 ```
+
+Open the checkout as a folder root in VS Code and select this environment
+as the Python interpreter. To keep other checkouts open, add this folder as
+its own workspace root. Internal imports use `benchmarks.<benchmark>...`
+and `shared.<module>`, relative to that root. The Python entry points still
+accept direct invocation by script path, including in SLURM jobs.
 
 From this checkout, export `CODE_ROOT="$PWD"` before submitting. Python
 launchers use `PYCMF_V1_VENV` (default `/home/giahuy/.venv-pycmf-v1`). Default
@@ -84,8 +90,6 @@ embedded OBMP2 or OBDH solver has converged. It builds the two spin densities
 separately in the AO basis, including when CL leaves unequal MO counts.
 
 ```python
-# From the repository root. In a driver that already adds shared/ to sys.path,
-# import make_rdm1_ao and dipole directly from embedded_properties.
 from shared.embedded_properties import dipole, make_rdm1_ao
 
 dm_ab = make_rdm1_ao(calc)
