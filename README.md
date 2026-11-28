@@ -77,6 +77,29 @@ selection rules. Its iteration history now reports the v1 commutator residual.
 retaining PySCF's one-shot UMP2. Standalone reference methods still use PySCF.
 Archive and experiment directories are outside the benchmark migration.
 
+### Density and dipole from embedded OB solutions
+
+Use [shared/embedded_properties.py](shared/embedded_properties.py) after the
+embedded OBMP2 or OBDH solver has converged. It builds the two spin densities
+separately in the AO basis, including when CL leaves unequal MO counts.
+
+```python
+# From the repository root. In a driver that already adds shared/ to sys.path,
+# import make_rdm1_ao and dipole directly from embedded_properties.
+from shared.embedded_properties import dipole, make_rdm1_ao
+
+dm_ab = make_rdm1_ao(calc)
+mu_det = dipole(calc)
+mu_t2 = dipole(calc, t2_scale=1.0)
+mu_scaled = dipole(calc, t2_scale=0.40)  # example OBDH input with a_c = 0.40
+```
+
+`make_rdm1_ao` returns the alpha and beta AO matrices. It includes the frozen
+environment by default. Use `with_env=False` for the active density in the same
+AO basis. `dipole` returns the signed Cartesian vector for the full system in
+Debye. For charged systems, use the same `origin` (Bohr) when comparing dipoles.
+The module uses the retained environment and T2 data of the pinned v1 solver.
+
 Run the benchmark tests with:
 
 ```bash
@@ -114,8 +137,9 @@ open-shell OH···He check (6-31G), both embedded OB methods converged with CL1
 CL1 retained seven virtuals in each spin channel and the total MO counts were
 12 and 11. In the pinned v1, `_channels()` then raised `ValueError` when packing
 these unequal occupation arrays for `make_rdm1()` and `dip_moment()`. Both
-properties returned successfully with CL disabled. The embedding calculations
-in the table compare energies, and the migration uses the pinned upstream API.
+properties returned successfully with CL disabled. The shared property module
+handles the unequal MO counts and reproduces the native results with CL disabled.
+The embedding calculations in the table compare energies.
 
 These are local representative runs. Production-basis grids and SLURM execution
 are outside this comparison.
