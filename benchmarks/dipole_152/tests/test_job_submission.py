@@ -22,7 +22,7 @@ class SubmissionTests(unittest.TestCase):
                 current=dict(env)
                 if pair:current.update(ALPHA_X=pair[0],ALPHA_C=pair[1])
                 result=subprocess.run(['bash',str(JOB),'--submit','--dipole','dm'],env=current,text=True,capture_output=True,check=True)
-                data=json.loads(result.stdout);ax,ac=pair or ('0.50','0.40')
+                data=json.loads(result.stdout);ax,ac=pair or ('0.50','0.90')
                 tag=f'ax_{ax}_ac_{ac}'
                 self.assertEqual(data['alpha'],[ax,ac])
                 self.assertEqual(data['output'],str(root/'results/sp_scaling'/tag))

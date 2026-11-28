@@ -67,20 +67,13 @@ HARTREE_TO_KCAL = 627.509474
 MONOMER_A_RAW = CONFIG['MONOMER_A_RAW']
 MONOMER_B_RAW = CONFIG['MONOMER_B_RAW']
 
-# Thêm đường dẫn pyCMF
-PYCMF_PATH = os.environ.get("PYCMF_PATH", "/share/installs/pyCMF")
-if PYCMF_PATH not in sys.path:
-    sys.path.insert(0, PYCMF_PATH)
+from ob_backend import embedded_ob, orbital_counts
+from projection import stabilize_scf
 
-from pycmf.OBDH.stability import stabilize_scf
 if METHOD == 'mp2':
-    from mp2_embed import UMP2_CL as EmbeddingMethod
-else:
-    from pycmf.OBDH import OBMP2_CL as EmbeddingMethod
+    from mp2_embed import UMP2_CL
 
-# ==============================================================================
-# 2. UTILITIES & HELPER FUNCTIONS
-# ==============================================================================
+
 def configure_scratch_directory():
     """Use PYSCF_SCRATCH for large temporary files when it is defined."""
     scratch_dir = os.environ.get("PYSCF_SCRATCH")
@@ -185,29 +178,28 @@ def _run_embedding_calculation(mol, active_atoms, xc_env='b3lyp', label="", reco
 
     print(f"\n--- {METHOD.upper()}-in-B3LYP Embedding for {label} ---")
 
-    # Khởi tạo đối tượng OBMP2_CL
-    mp_emb = EmbeddingMethod(mf)
-    mp_emb.thresh = 1e-6
-    mp_emb.second_order = True
-    mp_emb.use_embed = True
-    mp_emb.xc_env = xc_env
-    mp_emb.active_atoms = active_atoms
-    mp_emb.mu = 1e6
-    mp_emb.use_cl = True
-    mp_emb.n_shells = 2
-    mp_emb.frozen = None
-    mp_emb.is_hybrid = False
-    mp_emb.with_df = mf.with_df
+    if METHOD == 'obmp2':
+        mp_emb = embedded_ob(
+            mf, 'obmp2', active_atoms=active_atoms, xc_env=xc_env, n_shells=2,
+            tol=1e-6, cycles=int(os.environ.get("OBMP2_NITER", "1000")),
+            diis_space=int(os.environ.get("DIIS_SPACE", "8")),
+        )
+    else:
+        mp_emb = UMP2_CL(mf)
+        mp_emb.use_embed = mp_emb.use_cl = True
+        mp_emb.xc_env = xc_env
+        mp_emb.active_atoms = active_atoms
+        mp_emb.mu = 1e6
+        mp_emb.n_shells = 2
     mp_emb.max_memory = MEMORY
-    mp_emb.niter = int(os.environ.get("OBMP2_NITER", "1000"))
-    mp_emb.diis_space = int(os.environ.get("DIIS_SPACE", "8"))
 
     start_embed = time.time()
     e_tot = float(mp_emb.kernel())
     if METHOD == 'obmp2':
         record['OBMP2_converged'] = bool(getattr(mp_emb, 'converged', False))
-        record['active_nocc'] = str(tuple(int(n) for n in mp_emb.get_nocc()))
-        record['active_nmo'] = str(tuple(int(n) for n in mp_emb.get_nmo()))
+        counts = orbital_counts(mp_emb)
+        record['active_nocc'] = str(tuple(counts['nocc']))
+        record['active_nmo'] = str(tuple(counts['nmo']))
     else:
         record['Solver'] = 'one-shot UMP2; embedded UHF convergence checked by shared module'
     if not np.isfinite(e_tot):

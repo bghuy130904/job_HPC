@@ -1,6 +1,10 @@
 import time
 from pyscf import scf, gto
-from pycmf.OBDH import OBMP2_CL
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
+from ob_backend import embedded_ob
 
 mol = gto.Mole()
 mol.atom = '''
@@ -96,15 +100,10 @@ mf_emb = scf.UHF(mol).density_fit()
 mf_emb.max_memory = 90000            
 mf_emb.with_df.max_memory = 90000    
 mf_emb.run()
-mppp_emb = OBMP2_CL(mf_emb)
-mppp_emb.alphaa = (0.53, 0.39)
-mppp_emb.thresh = 1e-08
-mppp_emb.second_order = True
-mppp_emb.use_embed = True  # Bật Embedding
-mppp_emb.active_atoms = [i for i in range(13)]
-mppp_emb.mu = 1e6
-mppp_emb.use_cl = True      # Bật CL Truncation (chỉ có ý nghĩa khi use_embed=True)
-mppp_emb.n_shells = 2
+mppp_emb = embedded_ob(
+    mf_emb, 'obmp2', alpha=(0.53, 0.39), active_atoms=[i for i in range(13)],
+    n_shells=2, cycles=300, tol=1e-8,
+)
 
 start2 = time.time()
 mppp_emb.run()

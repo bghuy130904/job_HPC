@@ -23,9 +23,13 @@ import numpy as np
 import scipy.linalg as la
 from pyscf import lib, scf, dft, mp as pyscf_mp
 
-from pycmf.OBDH.uobdh_embed import (run_full_dft, spade_partition, build_density_matrix,
-                          build_embedding_potential)
-from pycmf.OBDH.CL_embed import concentric_localization
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pycmf.embed.cl import concentric_localization
+from projection import (build_density_matrix, build_embedding_potential,
+                        run_full_dft, spade_partition)
 
 def _cl_truncate(mf_emb, mol, atom_indices_A, n_shells, mu_threshold=1e5, verbose=True):
     """Cắt không gian virtual bằng Concentric Localization, ghi đè MO của mf_emb."""
@@ -49,7 +53,7 @@ def _cl_truncate(mf_emb, mol, atom_indices_A, n_shells, mu_threshold=1e5, verbos
         C_vir_eff = C_s[:, idx_vir_eff]
 
         C_vir_CL = concentric_localization(C_vir_eff, S_mat, F_s, active_aos,
-                                           n_shells=n_shells, verbose=verbose)
+                                           n_shells=n_shells)
         F_vir = C_vir_CL.T.conj() @ F_s @ C_vir_CL
         evals_vir, evecs_vir = la.eigh(F_vir)
         C_vir_CL = C_vir_CL @ evecs_vir

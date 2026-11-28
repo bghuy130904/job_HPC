@@ -12,9 +12,10 @@
 
 start=$(date +%s)
 # input-file/code trong đường dẫn /home
-INPUT_FILE="/home/giahuy/Code/job/benchmarks/torsional_pes/methods/obdh/obdh.py"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+INPUT_FILE="$CODE_ROOT/benchmarks/torsional_pes/methods/obdh/obdh.py"
 # Ghi output trực tiếp ra /data
-OUTPUT_DIR="/data/giahuy/Result/OBDH_in_DFT/bench_torsional_pes/"
+OUTPUT_DIR="/data/giahuy/Result/benchmark-layout-v1/OBDH_in_DFT/bench_torsional_pes/"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/torsional_pes.txt"
 
@@ -29,7 +30,8 @@ mkdir -p "$TMPDIR"
 #Load các Module như bình thường
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
@@ -37,7 +39,7 @@ export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 : > "$OUTPUT_FILE"
 for molecule in ethanol 1-butanol; do
     PYTHONPATH= python -u "$INPUT_FILE" \
-        --config "/home/giahuy/Code/job/benchmarks/torsional_pes/inputs/scan.json" \
+        --config "$CODE_ROOT/benchmarks/torsional_pes/inputs/scan.json" \
         --molecule "$molecule" \
         --basis "6-311++G(2d,p)" \
         --alpha 0.5 0.4 \

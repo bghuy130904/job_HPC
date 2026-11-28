@@ -12,9 +12,10 @@
 
 start=$(date +%s)
 # input-file/code trong đường dẫn /home
-INPUT_FILE="/home/giahuy/Code/job/DFT/bench_MIPC/PBE0_in_DFT/_src/ligands.py"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+INPUT_FILE="$CODE_ROOT/benchmarks/mipc/methods/pbe0/ligands.py"
 # Ghi output trực tiếp ra /data
-OUTPUT_DIR="/data/giahuy/Result/DFT_in_DFT/PBE0_in_DFT/bench_MIPC/system_4"
+OUTPUT_DIR="/data/giahuy/Result/benchmark-layout-v1/DFT_in_DFT/PBE0_in_DFT/bench_MIPC/system_4"
 mkdir -p $OUTPUT_DIR
 OUTPUT_FILE="$OUTPUT_DIR/ligands_4_xcenv_obdh.txt"
 
@@ -28,12 +29,14 @@ export TMPDIR="$JOB_SCRATCH_PATH"
 #Load các Module như bình thường
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-PYTHONPATH= python $INPUT_FILE > $OUTPUT_FILE
+mkdir -p "$TMPDIR"
+PYTHONPATH= python -u "$INPUT_FILE" > "$OUTPUT_FILE" 2>&1 || exit $?
 
 echo "Job hoàn tất."
 echo "Output đã được ghi trực tiếp vào: $OUTPUT_FILE"

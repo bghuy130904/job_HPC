@@ -6,7 +6,6 @@ import argparse
 import contextlib
 import hashlib
 import json
-import re
 from pathlib import Path
 import sys
 import traceback
@@ -17,6 +16,7 @@ import pyscf
 from pyscf import df, dft, gto, lib, mp, scf
 
 HERE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HERE.parents[1] / 'shared'))
 POINTS = ['R_1.0', 'R_1.25', 'R_1.5', 'R_1.75']
 DL = 'dissociation_limit'
 REF = dict(zip(['H2_plus_He', 'He2_plus', 'NH3_2_plus', 'H2O_2_plus'],
@@ -207,60 +207,32 @@ def hf_orbital_carrier(mf):
     return carrier
 
 
-class IterationLog:
-    """Forward solver output and extract diagnostics without changing pyCMF."""
-    pattern = re.compile(r'Iter (\d+):.*?dE=([^, ]+), df_ia=([^, ]+), dRMS=([^, ]+)')
-
-    def __init__(self, stream):
-        self.stream = stream
-        self.last_iteration = None
-
-    def write(self, value):
-        self.stream.write(value)
-        match = self.pattern.search(value)
-        if match:
-            cycle, de, fia, rms = match.groups()
-            self.last_iteration = dict(cycle=int(cycle)+1, delta_energy=float(de),
-                                       effective_fia=float(fia), density_rms=float(rms))
-        return len(value)
-
-    def flush(self):
-        self.stream.flush()
-
-    def __getattr__(self, name):
-        return getattr(self.stream, name)
-
-
 def ob_candidate(mol, groups, seed, source, method, cfg):
-    from pycmf.OBDH import OBDH_CL, OBMP2_CL
+    from ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
     name, mf, _ = seed
     row = dict(stage=method, source=source, guess=name, valid=False)
     try:
         # Keep UKS orbital basin, replace operator with UHF WITHOUT SCF relaxation.
         carrier = hf_orbital_carrier(mf)
-        ob = (OBDH_CL if method == 'obdh' else OBMP2_CL)(carrier)
-        ob.with_df = df.DF(mol, auxbasis=df.make_auxbasis(mol, mp2fit=True))
-        ob.alphaa = tuple(cfg.alpha)
-        # Optional compatibility with versions exposing this setting.
-        if hasattr(ob, 'dft_grid_level'):
-            ob.dft_grid_level = cfg.grid
-        ob.niter = cfg.ob_cycles
-        ob.thresh = cfg.ob_tol
-        ob.use_embed = False
-        ob.use_cl = False
-        ob.verbose = 0
-        output = IterationLog(sys.stdout)
-        # Upstream creates a fresh UKS internally. Set its grid default only for
-        # this synchronous call; restore it afterwards. No library source edits.
-        with lib.temporary_env(dft.gen_grid.Grids, level=cfg.grid), contextlib.redirect_stdout(output):
-            energy = float(ob.kernel())
+        ob_aux = df.DF(mol, auxbasis=df.make_auxbasis(mol, mp2fit=True))
+        ob = molecular_ob(carrier, method, alpha=cfg.alpha, cycles=cfg.ob_cycles,
+                          tol=cfg.ob_tol, grid=cfg.grid, ob_df=ob_aux)
+        trace = IterationTrace()
+        ob.stdout = sys.stdout
+        ob.verbose = lib.logger.INFO
+        energy = trace.run(ob)
+        if method == 'obmp2':
+            energy = obmp2_benchmark_energy(ob)
         row.update(energy=energy, converged=bool(ob.converged), stability='not_tested_for_OB',
-                   **diagnostics(mol,ob.gamma,groups,ob.mo_coeff,ob.mo_occ))
+                   **diagnostics(mol,ob.make_rdm1(),groups,ob.mo_coeff,ob.mo_occ))
         row['accepted_unconverged'] = bool(not ob.converged and getattr(cfg, 'accept_unconverged', False)
                                            and row['density_valid'] and np.isfinite(energy))
         row['valid'] = bool((ob.converged or row['accepted_unconverged'])
                             and row['density_valid'] and np.isfinite(energy))
-        row['iteration'] = getattr(ob, 'last_iteration', None) or output.last_iteration
+        iteration = trace.last_iteration
+        row['iteration'] = dict(cycle=iteration['cycle'], delta_energy=iteration['delta_energy_Ha'],
+                                effective_fia=iteration['effective_fia'],
+                                density_rms=iteration['diis_residual_rms'])
         row['seed_label'] = diagnostics(mol,seed[2],groups)['label']
     except Exception as exc:
         row['exception'] = str(exc)
@@ -391,9 +363,8 @@ def main(default_methods=None):
     config['driver_sha256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     config['input_sha256'] = hashlib.sha256(cfg.input.read_bytes()).hexdigest()
     if any(m in cfg.methods for m in ['obdh','obmp2']):
-        import pycmf.OBDH.main as core
-        import pycmf.OBDH.uobdh_solver as solver
-        config['pycmf_core_sha256'] = hashlib.sha256(Path(core.__file__).read_bytes()+Path(solver.__file__).read_bytes()).hexdigest()
+        from ob_backend import source_fingerprint
+        config['pycmf_core_sha256'] = source_fingerprint()
     fingerprint = hashlib.sha256(json.dumps(config,sort_keys=True).encode()).hexdigest()
     (cfg.outdir/'config.json').write_text(json.dumps(config,indent=2))
     cases = []

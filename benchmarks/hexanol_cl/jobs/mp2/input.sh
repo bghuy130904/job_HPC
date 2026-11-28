@@ -12,9 +12,10 @@
 
 start=$(date +%s)
 # input-file/code trong đường dẫn /home
-INPUT_FILE="/home/giahuy/Code/job/benchmarks/hexanol_cl/methods/mp2/mp2.py"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+INPUT_FILE="$CODE_ROOT/benchmarks/hexanol_cl/methods/mp2/mp2.py"
 # Ghi output trực tiếp ra /data
-OUTPUT_DIR="/data/giahuy/Result/MP2_in_DFT/bench_conv_n_Hexanol/"
+OUTPUT_DIR="/data/giahuy/Result/benchmark-layout-v1/MP2_in_DFT/bench_conv_n_Hexanol/"
 mkdir -p $OUTPUT_DIR
 OUTPUT_FILE="$OUTPUT_DIR/conv_n_Hexanol.txt"
 
@@ -28,7 +29,8 @@ export TMPDIR="$JOB_SCRATCH_PATH"
 #Load các Module như bình thường
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
@@ -36,7 +38,7 @@ export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 mkdir -p "$TMPDIR"
 
 PYTHONPATH= python -u "$INPUT_FILE" \
-    --xyz "/home/giahuy/Code/job/benchmarks/hexanol_cl/inputs/input.xyz" \
+    --xyz "$CODE_ROOT/benchmarks/hexanol_cl/inputs/input.xyz" \
     --basis aug-cc-pvqz \
     --xc-env b3lyp \
     --threads "$SLURM_CPUS_PER_TASK" \

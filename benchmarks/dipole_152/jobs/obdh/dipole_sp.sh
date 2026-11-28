@@ -29,7 +29,7 @@ for argument in "$@"; do
             exit 2 ;;
     esac
 done
-RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/OBDH/dipole_moments}"
+RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/benchmark-layout-v1/OBDH/dipole_moments}"
 OUTPUT_DIR="${OUTPUT_DIR:-$RESULT_ROOT/sp_scaling/$ALPHA_TAG}"
 if [[ "${1:-}" == "--submit" ]]; then
     shift
@@ -64,7 +64,8 @@ export JOB_SCRATCH_PATH="/scratch/${SLURM_JOB_ID}"
 export TMPDIR="$JOB_SCRATCH_PATH"
 mkdir -p "$TMPDIR"
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK

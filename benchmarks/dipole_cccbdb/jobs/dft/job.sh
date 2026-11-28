@@ -28,7 +28,7 @@ export HDF5_USE_FILE_LOCKING=FALSE
 INPUT_FILE="$CODE_ROOT/benchmarks/dipole_cccbdb/methods/dft/calc_dipmomt_dft.py"
 INPUT_JSON="$CODE_ROOT/benchmarks/dipole_cccbdb/inputs/cccbdb_inputs.json"
 REF_JSON="$CODE_ROOT/benchmarks/dipole_cccbdb/references/ref_cccbdb.json"
-RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/DFT/dipole_cccbdb}"
+RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/benchmark-layout-v1/DFT/dipole_cccbdb}"
 OUTPUT_DIR="${OUTPUT_DIR:-$RESULT_ROOT/v2}"
 
 # Expanded 20-species input has a different fingerprint from the original ten.
@@ -51,7 +51,8 @@ if [[ "${1:-}" == "--merge" ]]; then
         exit 2
     fi
     module load python3.9
-    source /home/giahuy/.venv/bin/activate
+    source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+    unset PYTHONPATH
     exec python -u "$INPUT_FILE" --outdir "$OUTPUT_DIR" --merge \
         --ref-json "$REF_JSON" "$@" >> "$OUTPUT_DIR/merge.txt" 2>&1
 fi
@@ -72,7 +73,8 @@ mkdir -p "$TMPDIR"
 printf 'PySCF scratch: %s\nHDF5 file locking: %s\n' \
     "$PYSCF_TMPDIR" "$HDF5_USE_FILE_LOCKING" >> "$OUTPUT_FILE"
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK

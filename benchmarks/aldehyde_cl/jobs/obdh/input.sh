@@ -12,9 +12,10 @@
 
 start=$(date +%s)
 # input-file/code trong đường dẫn /home
-INPUT_FILE="/home/giahuy/Code/job/benchmarks/aldehyde_cl/methods/obdh/obdh.py"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+INPUT_FILE="$CODE_ROOT/benchmarks/aldehyde_cl/methods/obdh/obdh.py"
 # Ghi output trực tiếp ra /data
-OUTPUT_DIR="/data/giahuy/Result/OBDH_in_DFT/bench_conv_C12_aldehyde/dissociation_C45_1.4R0/"
+OUTPUT_DIR="/data/giahuy/Result/benchmark-layout-v1/OBDH_in_DFT/bench_conv_C12_aldehyde/dissociation_C45_1.4R0/"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/conv_C12_aldehyde.txt"
 
@@ -29,13 +30,14 @@ mkdir -p "$TMPDIR"
 #Load các Module như bình thường
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
 PYTHONPATH= python -u "$INPUT_FILE" \
-    --xyz "/home/giahuy/Code/job/benchmarks/aldehyde_cl/inputs/aldehyde_C45_1.4R0.xyz" \
+    --xyz "$CODE_ROOT/benchmarks/aldehyde_cl/inputs/aldehyde_C45_1.4R0.xyz" \
     --basis cc-pvdz \
     --charge 1 --spin 1\
     --alpha 0.5 0.4 \

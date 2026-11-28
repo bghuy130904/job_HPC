@@ -15,7 +15,7 @@ set -euo pipefail
 # Task 0=(0.1,0.1), 8=(0.1,0.9), 9=(0.2,0.1), 80=(0.9,0.9).
 # ARRAY_SPEC=0-8%2 restricts the scan; default: all 81 pairs, 3 at a time.
 CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
-RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/OBDH/SIE_DFT}"
+RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/benchmark-layout-v1/OBDH/SIE_DFT}"
 SCAN_ROOT="${SCAN_ROOT:-$RESULT_ROOT/scaling_v2}"
 TMP_ROOT="${TMP_ROOT:-/data/giahuy/pyscf_tmp/sie4x4}"
 # Each worker owns its HDF5 scratch files; NFS file locking hangs on c3.
@@ -96,7 +96,8 @@ df -h "$TMPDIR" >> "$OUTPUT_FILE"
 df -i "$TMPDIR" >> "$OUTPUT_FILE"
 export PYTHONUNBUFFERED=1
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export OPENBLAS_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"

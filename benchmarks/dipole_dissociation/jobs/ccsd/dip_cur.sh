@@ -11,10 +11,11 @@
 #SBATCH --time=400:00:00
 #SBATCH --array=1          ### 0 = FH, 1 = FCl (moi he chay LIEN TUC, khong chia nho)
 
-CODE="/home/giahuy/Code/job/CCSD/bench_dip_noneq_config/_src/calc_dissociation.py"
-INPUT="/home/giahuy/Code/job/CCSD/bench_dip_noneq_config/geometry/dissociation_inputs.json"
-REF="/home/giahuy/Code/job/CCSD/bench_dip_noneq_config/geometry/dissociation_reference.json"
-OUTDIR="/data/giahuy/Result/CCSD/bench_dip_noneq_config"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+CODE="$CODE_ROOT/benchmarks/dipole_dissociation/methods/ccsd/calc_dissociation.py"
+INPUT="$CODE_ROOT/benchmarks/dipole_dissociation/inputs/dissociation_inputs.json"
+REF="$CODE_ROOT/benchmarks/dipole_dissociation/inputs/dissociation_reference.json"
+OUTDIR="/data/giahuy/Result/benchmark-layout-v1/CCSD/bench_dip_noneq_config"
 
 SYS=(FH FCl)
 S=${SYS[$SLURM_ARRAY_TASK_ID]}
@@ -26,7 +27,8 @@ export TMPDIR="$JOB_SCRATCH_PATH"
 mkdir -p "$TMPDIR"
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
@@ -34,6 +36,7 @@ export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export PYSCF_MAX_MEMORY=$(( SLURM_MEM_PER_NODE * 75 / 100 ))
 echo "he=$S | SLURM cap ${SLURM_MEM_PER_NODE} MB -> PYSCF_MAX_MEMORY=${PYSCF_MAX_MEMORY} MB"
 
+set -o pipefail
 start=$(date +%s)
 
 # solver cua pyCMF in bang print() thuan, khong bit duoc bang verbose=0.
@@ -41,6 +44,9 @@ start=$(date +%s)
 python "$CODE" --input "$INPUT" --outdir "$OUTDIR" --system "$S" \
        --ref-json "$REF" --methods ccsd ccsd_t \
     | grep -E "^\[|^  r=|MERGE|===|branch_switch|hysteresis|method|benchmark|CCSD|CCSD_T"
+
+status=$?
+if (( status != 0 )); then exit "$status"; fi
 
 end=$(date +%s); rt=$((end - start))
 printf "He %s xong. Thoi gian: %02d:%02d:%02d\n" "$S" $((rt/3600)) $(((rt%3600)/60)) $((rt%60))

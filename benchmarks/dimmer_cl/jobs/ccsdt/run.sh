@@ -12,9 +12,10 @@
 
 start=$(date +%s)
 # input-file/code trong đường dẫn /home
-INPUT_FILE="/home/giahuy/Code/job/benchmarks/dimmer_cl/methods/ccsdt/intE.py"
+CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
+INPUT_FILE="$CODE_ROOT/benchmarks/dimmer_cl/methods/ccsdt/intE.py"
 # Ghi output trực tiếp ra /data
-OUTPUT_DIR="/data/giahuy/Result/CCSD/dimmer_cl/$SLURM_JOB_ID/"
+OUTPUT_DIR="/data/giahuy/Result/benchmark-layout-v1/CCSD/dimmer_cl/$SLURM_JOB_ID/"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/intE_ccsdt_dimmer_cl.txt"
 export RUN_DIR="$OUTPUT_DIR"
@@ -31,7 +32,8 @@ export PYSCF_SCRATCH="$TMPDIR"
 #Load các Module như bình thường
 
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK

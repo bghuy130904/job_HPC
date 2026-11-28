@@ -29,30 +29,18 @@ class BenchmarkAdapterTests(unittest.TestCase):
         carrier.mo_coeff[0][0,0]=2
         np.testing.assert_array_equal(seed.mo_coeff,original)
 
-    def test_unmodified_solver_needs_no_new_attributes_and_grid_is_restored(self):
-        mol=gto.M(atom='He 0 0 0; He 0 0 1.1',basis='cc-pvdz',charge=1,spin=1,verbose=0)
-        seed=dft.UKS(mol)
-        n=mol.nao
-        w,v=np.linalg.eigh(mol.intor_symmetric('int1e_ovlp'));coeff=(v*(1/np.sqrt(w)))@v.T
-        seed.mo_coeff=np.array([coeff,coeff]);seed.mo_energy=np.array([np.arange(n),np.arange(n)])
-        seed.mo_occ=np.zeros((2,n));seed.mo_occ[0,:2]=1;seed.mo_occ[1,:1]=1
-        test=self
-        class OriginalAPI:
-            def __init__(self,mf):
-                test.assertFalse(hasattr(mf,'xc'))
-                self.mo_coeff=mf.mo_coeff;self.mo_occ=mf.mo_occ
-                self.gamma=mf.make_rdm1();self.converged=True
-            def kernel(self):
-                test.assertEqual(dft.UKS(mol).grids.level,4)
-                print('Iter 2: E_tot=-5.000, E_corr=-0.1, dE=1.00e-08, df_ia=2.00e-07, dRMS=3.00e-06')
-                return -5.
-        cfg=argparse.Namespace(alpha=[.53,.39],grid=4,ob_cycles=100,ob_tol=1e-6)
-        old_grid=dft.gen_grid.Grids.level
-        with patch('pycmf.OBDH.OBDH_CL',OriginalAPI),contextlib.redirect_stdout(io.StringIO()):
-            row=sie.ob_candidate(mol,[[0],[1]],('test',seed,seed.make_rdm1()),'uks','obdh',cfg)
-        self.assertTrue(row['valid'],row)
-        self.assertEqual(row['iteration']['cycle'],3)
-        self.assertEqual(row['iteration']['effective_fia'],2e-7)
-        self.assertEqual(dft.gen_grid.Grids.level,old_grid)
+    def test_v1_records_the_evaluated_state_and_keeps_grid_local(self):
+        mol = gto.M(atom='He 0 0 0; He 0 0 1.1', basis='6-31g', charge=1, spin=1, verbose=0)
+        seed = dft.UKS(mol, xc='0.53*HF + 0.47*B88, 0.61*LYP').run()
+        self.assertTrue(seed.converged)
+        cfg = argparse.Namespace(alpha=[.53, .39], grid=4, ob_cycles=100, ob_tol=1e-6)
+        old_grid = dft.gen_grid.Grids.level
+        with contextlib.redirect_stdout(io.StringIO()):
+            row = sie.ob_candidate(mol, [[0], [1]], ('test', seed, seed.make_rdm1()), 'uks', 'obdh', cfg)
+        self.assertTrue(row['valid'], row)
+        self.assertGreaterEqual(row['iteration']['cycle'], 2)
+        self.assertLess(row['iteration']['effective_fia'], 1e-6)
+        self.assertEqual(dft.gen_grid.Grids.level, old_grid)
+
 
 if __name__=='__main__':unittest.main()

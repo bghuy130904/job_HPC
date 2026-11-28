@@ -201,22 +201,20 @@ class FirstIterationTests(unittest.TestCase):
             raise AssertionError('DFT fixture failed to converge')
 
     def test_first_is_dft_scf_plus_one_obmp2_correction_on_unchanged_orbitals(self):
-        from pycmf.OBDH import OBMP2_CL
+        from pycmf import OBMP2
         coeff = np.asarray(self.ks.mo_coeff).copy()
         eps = np.asarray(self.ks.mo_energy).copy()
         seed = dict(guess='minao',mf=self.ks,dm=np.asarray(self.ks.make_rdm1()))
         with contextlib.redirect_stdout(io.StringIO()):
             row,trace,carrier = sie.ob_run(self.mol,self.groups,seed,'dft',self.cfg,self.aux,True)
-            independent = OBMP2_CL(sie.base.hf_orbital_carrier(self.ks))
-            independent.with_df = self.aux
-            independent.niter = 1
-            independent.use_embed = independent.use_cl = independent.eval_IPEA = False
+            independent = OBMP2(sie.base.hf_orbital_carrier(self.ks), max_cycle=1)
+            independent.density_fit(with_df=self.aux)
             independent.kernel()
         self.assertTrue(row['valid'],row.get('exception'))
         self.assertEqual(row['status'],'evaluated_one_shot')
         self.assertFalse(row['ob_converged'])
         self.assertEqual(len(trace),1)
-        self.assertAlmostEqual(row['energy'],self.ks.e_tot+self.cfg.alpha[1]*independent.e_corr,places=10)
+        self.assertAlmostEqual(row['energy'],self.ks.e_tot+self.cfg.alpha[1]*(independent.e_tot-independent.e_ref),places=10)
         self.assertAlmostEqual(row['E_DFT_Ha'],self.ks.e_tot,places=9)
         # pyCMF groups occupied/virtual columns and may permute columns within
         # either group. Test orbital identity and epsilon, allowing this ordering.

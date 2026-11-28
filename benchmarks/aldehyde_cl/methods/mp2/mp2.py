@@ -73,7 +73,8 @@ def worker(config_path, count, shell, result_path):
     try:
         from pyscf import gto, scf, lib
         import pyscf
-        from pycmf.OBDH import CL_embed, uobdh_embed
+        from pycmf.embed import cl, partition
+        import projection
         if Path(config['module_file']).resolve() == (SHARED_DIR / 'mp2_embed.py').resolve():
             import mp2_embed as module
         else:
@@ -113,7 +114,7 @@ def worker(config_path, count, shell, result_path):
                       pyscf_version=pyscf.__version__,
                       dependency_sources={str(Path(m.__file__).resolve()):
                           hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
-                          for m in (CL_embed, uobdh_embed)})
+                          for m in (cl, partition, projection)})
     except Exception as exc:
         result.update(status='failed', error=str(exc))
         traceback.print_exc()
@@ -159,6 +160,7 @@ def main():
               if key not in ('xyz', 'output', 'resume', 'dry_run', 'module_file')}
     config['module_file'] = str(args.module_file.resolve())
     config['module_sha256'] = hashlib.sha256(args.module_file.read_bytes()).hexdigest()
+    config['solver_backend'] = 'pycmf-v1'
     config['atom'] = atom
     config['active_atom_counts'] = COUNTS
     config['shells'] = [shell for _, shell in cases]
@@ -202,10 +204,11 @@ def main():
                 flush=True,
             )
         import pyscf
-        from pycmf.OBDH import CL_embed, uobdh_embed
+        from pycmf.embed import cl, partition
+        import projection
         current_sources = {str(Path(m.__file__).resolve()):
                            hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
-                           for m in (CL_embed, uobdh_embed)}
+                           for m in (cl, partition, projection)}
         for point in previous['cases'].values():
             if point.get('status') != 'completed':
                 continue

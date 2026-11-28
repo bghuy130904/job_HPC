@@ -55,6 +55,22 @@ class ProtocolTests(unittest.TestCase):
         calc.evaluate=evaluate
         return calc
 
+    def test_obmp2_reporting_keeps_the_legacy_df_reference_energy(self):
+        from pyscf import df, gto, scf
+        from ob_backend import molecular_ob, obmp2_benchmark_energy
+
+        mol = gto.M(atom='F 0 0 0; H 0 0 0.9168', basis='sto-3g', verbose=0)
+        mf = scf.UHF(mol).run(conv_tol=1e-10)
+        aux = df.DF(mol, auxbasis=df.make_auxbasis(mol, mp2fit=True))
+        calc = molecular_ob(mf, 'obmp2', ob_df=aux)
+        energy = calc.kernel()
+        self.assertTrue(calc.converged)
+        # Reference value from benchmark-layout at this geometry.
+        total = obmp2_benchmark_energy(calc)
+        self.assertAlmostEqual(total, -98.58978927169083, places=6)
+        self.assertGreater(abs(energy - total), 1e-4)
+        self.assertEqual(calc.e_tot, energy)
+
     def test_finite_field_sign_and_nuclear_term_once(self):
         from pyscf.data import nist
         rows=self.calculator().finite_fields('uhf')

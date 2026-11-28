@@ -16,6 +16,7 @@ import traceback
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parents[1] / 'shared'))
 METHODS = ('uhf','ump2','obmp2','obdh','pbe','pbe0','b3lyp','b2plyp','dh_matched','ccsd','ccsd_t')
 SCHEMA = 2
 
@@ -137,18 +138,6 @@ def density_diagnostics(mol, dm):
                 expected_alpha=mol.nelec[0],expected_beta=mol.nelec[1],hermiticity_max=herm,
                 occupation_min=float(spectra.min()),occupation_max=float(spectra.max()),
                 occupations_outside_0_1=int(((spectra < -1e-6)|(spectra>1+1e-6)).sum()),density_valid=valid)
-
-
-class IterationLog:
-    pattern=re.compile(r'Iter (\d+):.*?dE=([^, ]+), df_ia=([^, ]+), dRMS=([^, ]+)')
-    def __init__(self,stream): self.stream,self.last=stream,None
-    def write(self,value):
-        self.stream.write(value)
-        for m in self.pattern.finditer(value):
-            self.last=dict(cycles=int(m[1])+1,delta_energy=float(m[2]),effective_fia=float(m[3]),density_rms=float(m[4]))
-        return len(value)
-    def flush(self): self.stream.flush()
-    def __getattr__(self,name): return getattr(self.stream,name)
 
 
 class Calculation:
@@ -289,32 +278,43 @@ class Calculation:
                         dm0=np.asarray(mf.make_rdm1())
                         return dm0+scale*(np.asarray(pt.make_rdm1(ao_repr=True))-dm0)
             elif method in ('obmp2','obdh'):
-                from pyscf import df,dft,lib
-                from pycmf.OBDH import OBMP2_CL,OBDH_CL
+                from pyscf import df
+                from ob_backend import IterationTrace, molecular_ob, obmp2_benchmark_energy
                 carrier=mf.copy()
                 if axis is not None and self.cfg['field_seed']=='ob':
                     z,zs=self.evaluate(method)
                     if not z['valid']:raise RuntimeError('No valid zero-field OB state')
                     for attr in ('mo_coeff','mo_occ','mo_energy'):
                         setattr(carrier,attr,tuple(np.array(v,copy=True) for v in getattr(zs,attr)))
-                ob=(OBMP2_CL if method=='obmp2' else OBDH_CL)(carrier)
-                aux=self.cfg['mp2_aux'];aux=df.make_auxbasis(self.mol,mp2fit=True) if aux=='auto' else aux
-                ob.with_df=df.DF(self.mol,auxbasis=aux)
-                ob.alphaa=tuple(self.cfg['alpha']);ob.niter=self.cfg['ob_cycles'];ob.thresh=self.cfg['ob_tol']
-                ob.use_embed=False;ob.use_cl=False;ob.eval_IPEA=False
-                ob.shift=self.cfg['shift'];ob.second_order=self.cfg['second_order']
-                output=IterationLog(sys.stdout)
-                with lib.temporary_env(dft.gen_grid.Grids,level=self.cfg['grid']),contextlib.redirect_stdout(output):
-                    energy=ob.kernel()
-                record.update(energy_Eh=float(energy),post_converged=bool(ob.converged),iteration=output.last,
+                aux = self.cfg['mp2_aux']
+                if aux == 'auto':
+                    aux = df.make_auxbasis(self.mol, mp2fit=True)
+                ob = molecular_ob(
+                    carrier, method, alpha=self.cfg['alpha'], cycles=self.cfg['ob_cycles'],
+                    tol=self.cfg['ob_tol'], grid=self.cfg['grid'],
+                    ob_df=df.DF(self.mol, auxbasis=aux), shift=self.cfg['shift'],
+                    bch_order=2 if self.cfg['second_order'] else 1,
+                )
+                trace = IterationTrace()
+                energy = trace.run(ob)
+                if method == 'obmp2':
+                    energy = obmp2_benchmark_energy(ob)
+                iteration = trace.last_iteration
+                record.update(energy_Eh=energy,post_converged=bool(ob.converged),
+                              iteration=dict(cycles=iteration['cycle'], delta_energy=iteration['delta_energy_Ha'],
+                                             effective_fia=iteration['effective_fia'],
+                                             density_rms=iteration['diis_residual_rms']),
                               ob_stability='not_tested',alpha=self.cfg['alpha'] if method=='obdh' else None)
                 state=ob
                 if axis is not None:
                     _,zs=self.evaluate(method)
                     record['ob_overlap']=occupied_overlap(zs,ob,mf.get_ovlp())
                 if want_dm:
-                    from pycmf.OBDH.obdh_rdm1 import make_rdm1_unrelaxed
-                    density_builder=lambda:make_rdm1_unrelaxed(ob,alpha_c=self.cfg['alpha'][1] if method=='obdh' else 1.)
+                    def density_builder():
+                        dm0 = ob.make_rdm1()
+                        dm_t2 = ob.make_rdm1(correlated=True)
+                        scale = self.cfg['alpha'][1] if method == 'obdh' else 1.
+                        return dm0 + scale * (dm_t2 - dm0)
             else:
                 from pyscf import cc
                 # CCSD and CCSD(T) share the SAME SCF/CC amplitudes at each field.
@@ -339,12 +339,14 @@ class Calculation:
                         record['lambda_converged']=bool(ok)
                         return uccsd_t_rdm.make_rdm1(c,c.t1,c.t2,l1,l2,eris=eris,ao_repr=True)
             if state is not None:
-                record['orbital_density_valid']=density_diagnostics(self.mol,state._gamma)['density_valid']
+                det = state.make_rdm1()
+                record['orbital_density_valid'] = density_diagnostics(self.mol, det)['density_valid']
+            elif axis is None:
+                det = mf.make_rdm1()
             record['valid']=bool(info['valid'] and record['post_converged'] and np.isfinite(record['energy_Eh'])
                                  and record.get('ob_overlap',1.)>=self.cfg['overlap_min'] and record.get('orbital_density_valid',True))
             record['status']='converged' if record['valid'] else 'not_converged'
             if axis is None:
-                det=state._gamma if state is not None else mf.make_rdm1()
                 analytic=method in ('uhf','pbe','pbe0','b3lyp')
                 self.add_density(record,'analytic' if analytic else 'determinant',det)
                 if want_dm and not analytic:
@@ -558,8 +560,9 @@ def main(default_methods=None):
     import pyscf
     hashes={Path(__file__).name:file_hash(__file__)}
     if set(a.methods)&{'obdh','obmp2'}:
-        from pycmf.OBDH import main as core,uobdh_solver,obdh_rdm1
-        hashes.update({Path(m.__file__).name:file_hash(m.__file__) for m in [core,uobdh_solver,obdh_rdm1]})
+        from ob_backend import source_hashes
+        config['solver_backend'] = 'pycmf-v1'
+        hashes.update(source_hashes())
     physical={k:v for k,v in config.items() if k not in ('threads','max_memory')}
     fingerprint=digest(dict(schema=SCHEMA,config=physical,input_sha256=file_hash(a.input),code=hashes,pyscf=pyscf.__version__))
     a.outdir.mkdir(parents=True,exist_ok=True);(a.outdir/'points').mkdir(exist_ok=True);(a.outdir/'logs').mkdir(exist_ok=True)

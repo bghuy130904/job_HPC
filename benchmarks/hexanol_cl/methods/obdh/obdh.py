@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -9,6 +8,8 @@ import subprocess
 import sys
 import time
 import traceback
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
 
 COUNTS = [2, 5, 8, 11, 14, 17, 21]
 LABELS = ['OH', 'CH2OH', 'C2H4OH', 'C3H6OH', 'C4H8OH', 'C5H10OH', 'C6H13OH']
@@ -48,11 +49,9 @@ def worker(config_path, count, shell, result_path):
         # Import only after the parent sets thread variables and TMPDIR exists.
         from pyscf import gto, scf, lib
         import pyscf
-        from pycmf.OBDH import OBDH_CL
-        from pycmf.OBDH import CL_embed, main as obdh_main
+        from pycmf import embed
+        from ob_backend import embedded_ob, orbital_counts, source_fingerprint
         lib.num_threads(config['threads'])
-        if not callable(CL_embed.concentric_localization):
-            raise RuntimeError('CL implementation is unavailable.')
         mol = gto.M(atom=config['atom'], unit='Angstrom', basis=config['basis'],
                     charge=0, spin=0, verbose=4, max_memory=config['max_memory'])
         mf = scf.UHF(mol).density_fit(auxbasis=config['auxbasis'])
@@ -61,30 +60,19 @@ def worker(config_path, count, shell, result_path):
         mf.kernel()
         if not mf.converged:
             raise RuntimeError('Initial full-system UHF did not converge.')
-        calc = OBDH_CL(mf)
-        calc.alphaa = tuple(config['alpha'])
-        calc.xc_env = config['xc_env']
-        calc.use_embed = True
-        calc.active_atoms = list(range(count))
-        calc.use_cl = shell != 0
-        calc.n_shells = shell if shell else 1
-        calc.mu = config['mu']
-        calc.thresh = config['threshold']
-        calc.niter = config['niter']
-        calc.second_order = True
-        calc.eval_IPEA = False
-        calc.mom_select = False
-        calc.max_memory = config['max_memory']
+        calc = embedded_ob(
+            mf, 'obdh', alpha=config['alpha'], xc_env=config['xc_env'],
+            active_atoms=list(range(count)), use_cl=shell != 0, n_shells=shell or 1,
+            mu=config['mu'], tol=config['threshold'], cycles=config['niter'],
+        )
         print(f'\nCASE active_atoms={calc.active_atoms}, use_cl={calc.use_cl}, '
               f'n_shells={calc.n_shells}', flush=True)
         energy = float(calc.kernel())  # Embedded TOTAL energy, not e_corr.
         if not math.isfinite(energy):
             raise RuntimeError('Nonfinite total energy.')
         result.update(energy=energy, converged=bool(calc.converged),
-                      pyscf_version=pyscf.__version__, source=str(obdh_main.__file__),
-                      source_sha256=hashlib.sha256(Path(obdh_main.__file__).read_bytes()).hexdigest(),
-                      nocc=[int(x) for x in calc.get_nocc()],
-                      nmo=[int(x) for x in calc.get_nmo()])
+                      pyscf_version=pyscf.__version__, source=str(embed.__file__),
+                      source_sha256=source_fingerprint(), **orbital_counts(calc))
         if not calc.converged:
             raise RuntimeError('OBDH solver did not converge; energy not accepted.')
         result['status'] = 'converged'
@@ -125,6 +113,7 @@ def main():
     atom = read_xyz(args.xyz)
     config = {key: value for key, value in vars(args).items()
               if key not in ('xyz', 'output', 'resume', 'dry_run')}
+    config['solver_backend'] = 'pycmf-v1'
     config['atom'] = atom
     config['active_atom_counts'] = COUNTS
     config['shells'] = [None, 1, 2, 3]

@@ -31,8 +31,7 @@ DIPOLE
     UHF        : giai tich (bien phan -> Hellmann-Feynman ap dung)
     UMP2/OB*   : finite field, sai phan trung tam F = 1e-4 a.u. (nhu bai bao)
     Cot mu_dm_* van ghi de doi chieu, KHONG dung lam ket qua:
-    _gamma cua pyCMF chi la mat do DINH THUC tu orbital da toi uu
-    (uobdh_solver.py:650), so chiem tu nhien ra dung 1/0 — khong co dong gop
+    make_rdm1() cua pyCMF-v1 dung mat do DINH THUC tu orbital da toi uu, so chiem tu nhien ra dung 1/0 — khong co dong gop
     amplitude. Do tren tap SP: trung vi lech 12.7 % (OBMP2), 2.4 % (OBDH).
 
 Vi du:
@@ -47,6 +46,8 @@ import json
 import time
 import glob
 import argparse
+from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
@@ -79,10 +80,11 @@ OBDH_NITER   = 300
 
 
 def _lazy_imports():
-    global gto, scf, mp, dft, stabilize_scf, OBDH_CL, OBMP2_CL
+    global gto, scf, mp, dft, stabilize_scf, molecular_ob, obmp2_benchmark_energy
     from pyscf import gto, scf, mp, dft                     # noqa: F401
-    from pycmf.OBDH.stability import stabilize_scf          # noqa: F401
-    from pycmf.OBDH import OBDH_CL, OBMP2_CL                # noqa: F401
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'shared'))
+    from projection import stabilize_scf
+    from ob_backend import molecular_ob, obmp2_benchmark_energy
     if not hasattr(np.linalg, 'linalg'):
         np.linalg.linalg = np.linalg
 
@@ -250,25 +252,16 @@ def scan_solution(mol):
 
 
 # ----------------------------------------------------------------------
-def _mk_solver(mf, hybrid, mo_start=None):
-    s = OBDH_CL(mf) if hybrid else OBMP2_CL(mf)
-    s.verbose = 0
-    s.alphaa = ALPHAA
-    s.thresh = OBDH_THRESH
-    s.niter = OBDH_NITER
-    s.second_order = True
-    s.mom_select = False
-    s.use_embed = False
-    s.use_cl = False
-    if mo_start is not None:          # continuation cho vong lap OO
-        try:
-            s.mo_coeff = mo_start
-        except Exception:
-            pass
-    return s
+def _mk_solver(mf, hybrid):
+    # Field points start from their converged field SCF orbitals, as in the
+    # legacy standard kernel. The SCF itself is seeded by the zero-field DM.
+    solver = molecular_ob(mf, 'obdh' if hybrid else 'obmp2', alpha=ALPHAA,
+                          tol=OBDH_THRESH, cycles=OBDH_NITER)
+    solver.verbose = 0
+    return solver
 
 
-def _energy(mol, key, hcore, dm0, mo_start=None):
+def _energy(mol, key, hcore, dm0):
     # Voi phuong phap toi uu orbital, diem truong PHAI duoc on dinh hoa.
     # Tham chieu pha doi xung (S2 ~ 0.8) co hai nghiem gan suy bien; dm0 cua
     # truong 0 khong con nam trong luu vuc hut dung khi them +-F, DIIS ve diem
@@ -282,9 +275,9 @@ def _energy(mol, key, hcore, dm0, mo_start=None):
     if key == "ump2":
         pt = mp.UMP2(mf); pt.verbose = 0; pt.kernel()
         return float(pt.e_tot)
-    s = _mk_solver(mf, hybrid=(key == "obdh"), mo_start=mo_start)
+    s = _mk_solver(mf, hybrid=(key == "obdh"))
     s.run()
-    return float(s.ene_tot)
+    return float(s.e_tot if key == 'obdh' else obmp2_benchmark_energy(s))
 
 
 def _zero_field(mol, key, mf):
@@ -301,12 +294,12 @@ def _zero_field(mol, key, mf):
         return float(e), np.asarray(v, float), mfk       # mfk dung lam mf0 cho FF
     s = _mk_solver(mf, hybrid=(key == "obdh"))
     s.run()
-    g = s._gamma
+    g = s.make_rdm1()
     v = scf.hf.dip_moment(mol, (g[0], g[1]), unit='Debye', verbose=0)
-    return float(s.ene_tot), np.asarray(v, float), getattr(s, 'mo_coeff', None)
+    return float(s.e_tot if key == 'obdh' else obmp2_benchmark_energy(s)), np.asarray(v, float), getattr(s, 'mo_coeff', None)
 
 
-def dipole_ff(mol, key, mf0, e0, mo_start=None):
+def dipole_ff(mol, key, mf0, e0):
     if key in DH_FUNCS:
         return dipole_ff_dh(mol, key, mf0, e0)
     """mu = mu_nuc - dE/dF. Diem truong bam theo nghiem truong 0."""
@@ -318,8 +311,8 @@ def dipole_ff(mol, key, mf0, e0, mo_start=None):
     for x in range(3):
         f = np.zeros(3); f[x] = FIELD
         pert = np.einsum('i,iuv->uv', f, rr)
-        ep = _energy(mol, key, h0 + pert, dm0, mo_start)
-        em = _energy(mol, key, h0 - pert, dm0, mo_start)
+        ep = _energy(mol, key, h0 + pert, dm0)
+        em = _energy(mol, key, h0 - pert, dm0)
         d[x] = (ep - em) / (2 * FIELD)
         curv = max(curv, abs(ep + em - 2 * e0))
     nuc = np.einsum('i,ix->x', mol.atom_charges(), mol.atom_coords())
@@ -383,7 +376,7 @@ def run_curve(system, atoms, rs, methods, max_memory, outdir):
                     # diem truong, KHONG dung mf (UHF) — mat do khac nhau se
                     # keo diem truong sang nhanh khac voi diem truong 0.
                     ref_mf = mo_ob if (k in DH_FUNCS and mo_ob is not None) else mf
-                    dip, curv = dipole_ff(mol, k, ref_mf, e0, mo_ob)
+                    dip, curv = dipole_ff(mol, k, ref_mf, e0)
                     row[f"curv_{F}"] = float(curv)
                     if curv > CURV_WARN:
                         flags.append(f"{F}:FF_jump({curv:.1e})")

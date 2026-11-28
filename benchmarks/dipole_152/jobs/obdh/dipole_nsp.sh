@@ -15,7 +15,7 @@ start=$(date +%s)
 CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
 INPUT_FILE="$CODE_ROOT/benchmarks/dipole_152/methods/obdh/calc_dipmomt_obdh.py"
 INPUT_JSON="$CODE_ROOT/benchmarks/dipole_152/inputs/nsp_inputs.json"
-OUTPUT_DIR="${OUTPUT_DIR:-/data/giahuy/Result/OBDH/dipole_moments/nsp_v2}"
+OUTPUT_DIR="${OUTPUT_DIR:-/data/giahuy/Result/benchmark-layout-v1/OBDH/dipole_moments/nsp_v2}"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/dipole_${SLURM_ARRAY_TASK_ID:-all}.txt"
 printf 'START %s job=%s task=%s host=%s\nCode: %s\nOutput: %s\nLoading Python environment...\n' \
@@ -26,7 +26,8 @@ export JOB_SCRATCH_PATH="/scratch/${SLURM_JOB_ID}"
 export TMPDIR="$JOB_SCRATCH_PATH"
 mkdir -p "$TMPDIR"
 module load python3.9
-source /home/giahuy/.venv/bin/activate
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK

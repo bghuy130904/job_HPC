@@ -8,14 +8,11 @@ not an unconverged full OBDH result. See README.md for the sheet definitions.
 import argparse
 import contextlib
 import hashlib
-import io
 import json
-import re
 import subprocess
 import sys
 import traceback
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -253,55 +250,24 @@ def orbital_identity(mf):
     return value.hexdigest()[:20]
 
 
-class Trace:
-    """Match each printed energy to the state passed to make_amp in that cycle."""
-    pattern = re.compile(r'Iter (\d+): (?:E_tot=([^,]+), )?E_corr=([^,]+), dE=([^,]+), df_ia=([^,]+), dRMS=([^\s]+)')
-
-    def __init__(self, stream, mol, groups):
-        self.stream, self.mol, self.groups = stream, mol, groups
-        self.rows, self.last_state, self.buffer = [], None, ''
-
-    def amplitudes(self, original, post):
-        answer = original(post)
-        coeff, occ, eps = [np.asarray(getattr(post, key)).copy()
-                           for key in ('mo_coeff', 'mo_occ', 'mo_energy')]
-        dm = np.asarray(post._scf.make_rdm1(coeff, occ))
-        self.last_state = dict(coeff=coeff, occ=occ, epsilon=eps, dm=dm)
-        row = flat_diagnostics(self.mol, dm, self.groups, coeff, occ)
-        da = eps[0][occ[0] > 0, None] - eps[0][None, occ[0] == 0]
-        db = eps[1][occ[1] > 0, None] - eps[1][None, occ[1] == 0]
-        row['gap_alpha_Ha'] = float(-np.max(da)) if da.size else None
-        row['gap_beta_Ha'] = float(-np.max(db)) if db.size else None
-        # Restrict denominator diagnostics to nonzero antisymmetrized amplitudes.
-        # Threshold is diagnostic only; it never changes amplitudes or energies.
-        for label, left, right, amplitude in zip(('aa', 'bb', 'ab'), (da, db, da),
-                                                (da, db, db), answer[1][:3]):
-            denominator = left[:, :, None, None] + right[None, None, :, :] - post.shift
-            mask = np.abs(amplitude) > 1e-12
-            row[f't2_max_{label}'] = float(np.max(np.abs(amplitude))) if amplitude.size else 0.
-            row[f'denom_min_active_{label}_Ha'] = float(np.min(np.abs(denominator[mask]))) if mask.any() else None
-        self.rows.append(row)
-        return answer
-
-    def write(self, value):
-        self.stream.write(value)
-        self.buffer += value
-        while '\n' in self.buffer:
-            line, self.buffer = self.buffer.split('\n', 1)
-            match = self.pattern.search(line)
-            if match and self.rows:
-                cycle, energy, corr, de, fia, residual = match.groups()
-                self.rows[-1].update(cycle=int(cycle) + 1,
-                    energy=float(energy) if energy is not None else None,
-                    correlation_printed_Ha=float(corr), delta_energy_Ha=float(de),
-                    effective_fia=float(fia), diis_residual_rms=float(residual))
-        return len(value)
-
-    def flush(self):
-        self.stream.flush()
-
-    def __getattr__(self, name):
-        return getattr(self.stream, name)
+def orbital_diagnostics(mol, groups, state, blocks, shift):
+    """Record the same amplitude and denominator diagnostics on the v1 state."""
+    coeff, occ, eps, dm = (state[key] for key in ('coeff', 'occ', 'epsilon', 'dm'))
+    row = flat_diagnostics(mol, dm, groups, coeff, occ)
+    gaps = [energy[occupied > 0, None] - energy[None, occupied == 0]
+            for energy, occupied in zip(eps, occ)]
+    for label, gap in zip(('alpha', 'beta'), gaps):
+        row[f'gap_{label}_Ha'] = float(-np.max(gap)) if gap.size else None
+    block_labels = {(0, 0): 'aa', (1, 1): 'bb', (0, 1): 'ab'}
+    for left, right, _, amplitude in blocks:
+        label = block_labels.get((left, right))
+        if label is None:
+            continue
+        denominator = gaps[left][:, :, None, None] + gaps[right][None, None, :, :] - shift
+        mask = np.abs(amplitude) > 1e-12
+        row[f't2_max_{label}'] = float(np.max(np.abs(amplitude))) if amplitude.size else 0.
+        row[f'denom_min_active_{label}_Ha'] = float(np.min(np.abs(denominator[mask]))) if mask.any() else None
+    return row
 
 
 def energy_components(mf, dm, alpha):
@@ -324,8 +290,7 @@ def energy_components(mf, dm, alpha):
 
 
 def ob_run(mol, groups, seed, source, cfg, ob_aux, one_shot=False):
-    from pycmf.OBDH import OBDH_CL, OBMP2_CL
-    from pycmf.OBDH import uobdh_solver as solver
+    from ob_backend import IterationTrace, molecular_ob
     method = 'obdh_1st' if one_shot else 'obdh'
     scope=seed.get('result_scope','diagnostic' if seed.get('provenance') else 'baseline')
     path=seed.get('initialization_path',f'current_{source}_scf')
@@ -362,34 +327,27 @@ def ob_run(mol, groups, seed, source, cfg, ob_aux, one_shot=False):
         print(f'FULL OBDH: allow orbitals and orbital energies to change; maximum {cfg.ob_cycles} '
               f'iterations, solver energy threshold {cfg.ob_tol}. Effective F_ia and DIIS residual '
               'are solver diagnostics, not a formal OB Hessian or an exact energy gradient.',flush=True)
-    trace = Trace(sys.stdout, mol, groups)
+    trace = IterationTrace(lambda state, blocks, shift: orbital_diagnostics(mol, groups, state, blocks, shift))
     try:
         carrier = base.hf_orbital_carrier(seed['mf'])
-        post = (OBMP2_CL if one_shot else OBDH_CL)(carrier)
-        post.with_df = ob_aux
-        post.alphaa = tuple(cfg.alpha)
-        post.use_embed = post.use_cl = False
-        post.eval_IPEA = False
-        post.niter = 1 if one_shot else cfg.ob_cycles
-        post.thresh = cfg.ob_tol
-        post.verbose = 0
-        original = solver.make_amp
-        with patch.object(solver, 'make_amp', side_effect=lambda obj: trace.amplitudes(original, obj)), \
-                lib.temporary_env(dft.gen_grid.Grids, level=cfg.grid), contextlib.redirect_stdout(trace):
-            total = float(post.kernel())
+        post = molecular_ob(
+            carrier, 'obmp2' if one_shot else 'obdh', alpha=cfg.alpha,
+            cycles=1 if one_shot else cfg.ob_cycles, tol=cfg.ob_tol,
+            grid=cfg.grid, ob_df=ob_aux,
+        )
+        post.stdout = sys.stdout
+        post.verbose = lib.logger.INFO
+        total = trace.run(post)
         state = trace.last_state
         if state is None or not trace.rows:
             raise RuntimeError('No evaluated orbital state was captured from pyCMF')
-        distance = base.density_distance(np.asarray(post.gamma), state['dm'], mol.intor_symmetric('int1e_ovlp'))
+        distance = base.density_distance(np.asarray(post.make_rdm1()), state['dm'], mol.intor_symmetric('int1e_ovlp'))
         if distance > 1e-7:
             raise RuntimeError('pyCMF returns orbitals/density from a different iteration than energy; update the solver before scaling_v2')
         for item in trace.rows:
             item['correlation_convention'] = 'unscaled_OBMP2_correction' if one_shot else 'alpha_c_times_OBMP2_correction'
             item['residual_operator'] = row['residual_operator']
-        evaluator = seed['mf'] if one_shot else factory(mol, 'dft', cfg, ob_aux)
-        if not one_shot:
-            # Internal pyCMF UKS builds its grid on the initial seed density.
-            evaluator.get_veff(mol, seed['dm'])
+        evaluator = seed['mf'] if one_shot else post.get_ks()
         components = energy_components(evaluator, state['dm'], cfg.alpha)
         row.update(components)
         row.update(**flat_diagnostics(mol, state['dm'], groups, state['coeff'], state['occ']))
@@ -405,7 +363,7 @@ def ob_run(mol, groups, seed, source, cfg, ob_aux, one_shot=False):
                 raise ValueError('obdh_1st requires a converged DFT reference')
             if base.density_distance(state['dm'], seed['dm'], mol.intor_symmetric('int1e_ovlp')) > 1e-7:
                 raise RuntimeError('One-shot evaluation changed the converged DFT reference density')
-            row['E_corr_OBMP2_Ha'] = float(post.e_corr)
+            row['E_corr_OBMP2_Ha'] = float(post.e_tot - post.e_ref)
             row['E_corr_scaled_Ha'] = cfg.alpha[1] * row['E_corr_OBMP2_Ha']
             row['E_DFT_SCF_Ha'] = float(seed['mf'].e_tot)
             row['DFT_reconstruction_error_Ha'] = components['E_DFT_Ha'] - seed['mf'].e_tot
@@ -470,7 +428,7 @@ def orbital_probes(mol, groups, carrier, source, guess, cfg, ob_aux):
     density terms are recalculated. Only the selected directions are tested.
     """
     from scipy.linalg import expm
-    from pycmf.OBDH import OBMP2_CL
+    from ob_backend import molecular_ob
     rng = np.random.default_rng(1729)
     original_coeff = np.asarray(carrier.mo_coeff).copy()
     occ = np.asarray(carrier.mo_occ)
@@ -479,21 +437,13 @@ def orbital_probes(mol, groups, carrier, source, guess, cfg, ob_aux):
     def evaluate(coeff):
         state = carrier.copy()
         state.mo_coeff = tuple(coeff)
-        post = OBMP2_CL(state)
-        post.with_df, post.alphaa = ob_aux, tuple(cfg.alpha)
-        post.use_embed = post.use_cl = post.eval_IPEA = False
-        post.niter = 1
-        captured=io.StringIO()
-        try:
-            with lib.temporary_env(dft.gen_grid.Grids, level=cfg.grid), contextlib.redirect_stdout(captured):
-                post.kernel()
-        except Exception:
-            print(captured.getvalue(),flush=True)
-            raise
+        post = molecular_ob(state, 'obmp2', cycles=1, ob_df=ob_aux)
+        post.verbose = 0
+        post.kernel()
         dm = np.asarray(state.make_rdm1(coeff, occ))
-        if base.density_distance(dm, np.asarray(post.gamma), mol.intor_symmetric('int1e_ovlp')) > 1e-7:
+        if base.density_distance(dm, np.asarray(post.make_rdm1()), mol.intor_symmetric('int1e_ovlp')) > 1e-7:
             raise RuntimeError('Orbital probe returned a different orbital state')
-        return float(ks.energy_tot(dm=dm) + cfg.alpha[1]*post.e_corr)
+        return float(ks.energy_tot(dm=dm) + cfg.alpha[1] * (post.e_tot - post.e_ref))
     center = evaluate(original_coeff)
     rows = []
     for direction in range(cfg.ob_probe_directions):
@@ -861,9 +811,9 @@ def main():
           'C4 compares this with full OBDH from the identical DFT orbital state. '
           'NEIGHBOR/RESTART: additional diagnostics, NEVER replacements for primary energies. '
           'Formal OB Hessian stability is not implemented; no status means PDF C1-C4 is fully certified.',flush=True)
-    from pycmf.OBDH import main as core, uobdh_solver as solver
-    cfg.pyscf_version=pyscf.__version__
-    cfg.pycmf_core_sha256=hashlib.sha256(Path(core.__file__).read_bytes()+Path(solver.__file__).read_bytes()).hexdigest()
+    from ob_backend import source_fingerprint
+    cfg.pyscf_version = pyscf.__version__
+    cfg.pycmf_core_sha256 = source_fingerprint()
     configure_neighbors(cfg)
     for directory in cfg.neighbor_dir:
         if directory.resolve() == cfg.outdir.resolve():
@@ -876,12 +826,11 @@ def main():
     if cfg.confirm_c1_c4 and not cfg.neighbor_dir:
         print('C2 has no completed source. Baselines will run independently; C2 coverage will be marked missing.',flush=True)
     data = json.loads(cfg.input.read_text())
-    from pycmf.OBDH import main as core, uobdh_solver as solver
     config = base.clean_json({k: str(v) if isinstance(v, Path) else [str(x) for x in v] if k=='neighbor_dir' else v for k,v in vars(cfg).items() if k!='retry_incomplete'})
     config.update(protocol=PROTOCOL,pipeline_layout=LAYOUT, pyscf_version=pyscf.__version__,
         input_sha256=hashlib.sha256(cfg.input.read_bytes()).hexdigest(),
         driver_sha256=hashlib.sha256(Path(__file__).read_bytes()+Path(base.__file__).read_bytes()).hexdigest(),
-        pycmf_core_sha256=hashlib.sha256(Path(core.__file__).read_bytes()+Path(solver.__file__).read_bytes()).hexdigest())
+        pycmf_core_sha256=cfg.pycmf_core_sha256)
     config['neighbors'] = {str(path.resolve()): hashlib.sha256(path.read_bytes()).hexdigest()
         for directory in cfg.neighbor_dir for path in sorted((directory/'orbitals').glob('*.npz'))}
     fingerprint = digest(config)

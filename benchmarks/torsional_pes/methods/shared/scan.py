@@ -69,6 +69,16 @@ def dft_term(alpha):
     return f'{alpha[0]}*HF+{1-alpha[0]}*B88,{1-alpha[1]}*LYP'
 
 
+def backend_sources(method):
+    from ob_backend import source_hashes
+
+    hashes = source_hashes()
+    if method == 'mp2':
+        helper = REPO / 'shared/mp2_embed.py'
+        hashes[helper.name] = hashlib.sha256(helper.read_bytes()).hexdigest()
+    return hashes
+
+
 def worker(config_path, phi, ns, point_path):
     config = json.loads(Path(config_path).read_text())['config']
     result = {'phi': phi, 'n_shells': ns, 'shell_label': ns-1}
@@ -77,7 +87,8 @@ def worker(config_path, phi, ns, point_path):
         import numpy as np
         import pyscf
         from pyscf import gto, scf, lib
-        from pycmf.OBDH import OBDH_CL, main as ob_main, uobdh_embed, uobdh_solver, CL_embed
+        sys.path.insert(0, str(REPO / 'shared'))
+        from ob_backend import embedded_ob, orbital_counts
         lib.num_threads(config['threads'])
         scf_records = []
         original_kernel = scf.hf.SCF.kernel
@@ -104,26 +115,19 @@ def worker(config_path, phi, ns, point_path):
         mf = scf.UHF(mol).density_fit()
         mf.kernel()
         if config['method'] == 'obdh':
-            calc = OBDH_CL(mf)
-            calc.alphaa = tuple(config['alpha'])
-            calc.niter = config['ob_cycles']
-            calc.thresh = config['ob_tol']
-            calc.second_order = True
-            calc.eval_IPEA = False
-            calc.mom_select = False
+            calc = embedded_ob(
+                mf, 'obdh', alpha=config['alpha'], xc_env=config['xc_env'],
+                active_atoms=config['active_atoms'], n_shells=ns, mu=config['mu'],
+                cycles=config['ob_cycles'], tol=config['ob_tol'],
+            )
         else:
-            sys.path.insert(0, str(REPO / 'shared'))
             from mp2_embed import UMP2_CL
             calc = UMP2_CL(mf, frozen=0)
-        # OBDH derives its default DFT term from alphaa inside embed_kernel.
-        # Only a different explicit XC requires overriding that default.
-        if config['method'] == 'mp2' or config['xc_env'] != dft_term(config['alpha']):
             calc.xc_env = config['xc_env']
-        calc.use_embed = True
-        calc.use_cl = True
-        calc.active_atoms = config['active_atoms']
-        calc.n_shells = ns
-        calc.mu = config['mu']
+            calc.use_embed = calc.use_cl = True
+            calc.active_atoms = config['active_atoms']
+            calc.n_shells = ns
+            calc.mu = config['mu']
         calc.max_memory = config['max_memory']
         print(f'CASE phi={phi}, n_shells={ns}, active={calc.active_atoms}', flush=True)
         energy = float(calc.kernel())
@@ -131,18 +135,12 @@ def worker(config_path, phi, ns, point_path):
             raise RuntimeError('Nonfinite energy.')
         if config['method'] == 'obdh' and not calc.converged:
             raise RuntimeError('OBDH did not converge; energy not accepted.')
-        sources = [ob_main, uobdh_embed, uobdh_solver, CL_embed]
-        if config['method'] == 'mp2':
-            import mp2_embed
-            sources.append(mp2_embed)
         result.update(status='converged', energy_hartree=energy,
                       dihedral_degrees=dihedral(coords, config['dihedral']),
                       pyscf_version=pyscf.__version__, scfs=scf_records,
-                      source_sha256={m.__name__: hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
-                                     for m in sources})
+                      source_sha256=backend_sources(config['method']))
         if config['method'] == 'obdh':
-            result['nocc'] = [int(x) for x in calc.get_nocc()]
-            result['nmo'] = [int(x) for x in calc.get_nmo()]
+            result.update(orbital_counts(calc))
     except Exception as exc:
         result.update(status='failed', error=str(exc))
         traceback.print_exc()
@@ -210,7 +208,7 @@ def main(method=None):
     if min(a.threads,a.scf_cycles,a.ob_cycles) < 1 or any(not math.isfinite(x) or x<=0 for x in
             [a.scf_tol,a.ob_tol,a.max_memory,a.mu]):
         p.error('Counts, tolerances, memory and mu must be positive.')
-    config = dict(method=a.method, molecule=a.molecule, label=molecule['label'],
+    config = dict(solver_backend='pycmf-v1', method=a.method, molecule=a.molecule, label=molecule['label'],
                   basis=a.basis or spec['basis'], alpha=alpha, xc_env=xc,
                   symbols=symbols, coords=coords, dihedral=molecule['dihedral'],
                   active_atoms=molecule['active_atoms'], angles=angles, shells=shells,
@@ -234,18 +232,16 @@ def main(method=None):
         if meta['config'] != config:
             p.error('Resume configuration differs from the saved run.')
     if a.resume:
-        import importlib
+        import pyscf
+        sys.path.insert(0, str(REPO / 'shared'))
+        hashes = backend_sources(a.method)
         for point in meta['points'].values():
             if point.get('status') != 'converged':
                 continue
-            import pyscf
             if point.get('pyscf_version') != pyscf.__version__:
                 p.error('PySCF version changed; use a new output directory.')
-            sys.path.insert(0,str(REPO/'shared'))
-            for name, digest in point.get('source_sha256',{}).items():
-                module = importlib.import_module(name)
-                if hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest() != digest:
-                    p.error(f'Source changed: {name}; use a new output directory.')
+            if point.get('source_sha256') != hashes:
+                p.error('Embedding source changed; use a new output directory.')
     write_json(meta_path,meta)
     logs = out/'logs'
     logs.mkdir(exist_ok=True)

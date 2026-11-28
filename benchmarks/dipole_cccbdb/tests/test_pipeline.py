@@ -122,7 +122,8 @@ class SubmissionTests(unittest.TestCase):
         # Run the shell control flow with a captured Python invocation, no HPC/SCF.
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            activate = root / 'activate'
+            activate = root / 'venv/bin/activate'
+            activate.parent.mkdir(parents=True)
             activate.write_text('')
             capture = root / 'capture.json'
             python = root / 'python'
@@ -139,6 +140,7 @@ class SubmissionTests(unittest.TestCase):
                        CAPTURE_PATH=str(capture), SLURM_JOB_ID='123',
                        SLURM_ARRAY_TASK_ID='19', SLURM_CPUS_PER_TASK='2',
                        SCRATCH_ROOT=str(root / 'scratch'), CODE_ROOT=str(ROOT.parents[1]),
+                       PYCMF_V1_VENV=str(activate.parents[1]),
                        HDF5_USE_FILE_LOCKING='TRUE', ALPHA_X='0.50', ALPHA_C='0.40')
             sys.path.insert(0, str(ROOT.parent / 'dipole_152/tools'))
             import run_dipole
@@ -146,8 +148,7 @@ class SubmissionTests(unittest.TestCase):
                 output = root / family
                 env['OUTPUT_DIR'] = str(output)
                 job = root / (family + '.sh')
-                job.write_text((ROOT / 'jobs' / family / 'job.sh').read_text().replace(
-                    'source /home/giahuy/.venv/bin/activate', 'source ' + str(activate)))
+                job.write_text((ROOT / 'jobs' / family / 'job.sh').read_text())
                 subprocess.run(['bash', str(job)], env=env, check=True, capture_output=True)
                 data = json.loads(capture.read_text())
                 args = data['args']

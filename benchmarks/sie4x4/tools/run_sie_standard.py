@@ -3,18 +3,20 @@
 import argparse
 import contextlib
 import csv
+import sys
 import json
 import math
 from pathlib import Path
 import traceback
 
-from pyscf import dft, gto, lib, mp, scf
+from pyscf import df, dft, gto, lib, mp, scf
 
 METHODS = ('uhf', 'ump2', 'pbe', 'pbe0', 'b3lyp', 'b2plyp',
            'dh_matched', 'obdh', 'obmp2')
 FIELDS = ('system', 'point', 'method', 'reference', 'energy_Ha',
           'converged', 'error')
 DEFAULT_INPUT = Path(__file__).resolve().parent.parent / 'inputs' / 'input.json'
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'shared'))
 
 
 def run_point(mol, cfg):
@@ -49,16 +51,13 @@ def run_point(mol, cfg):
                         post.kernel()
                         energy, converged = hf.e_tot + post.e_corr, hf.converged
                     else:
-                        from pycmf.OBDH import OBDH_CL, OBMP2_CL
-                        post = (OBDH_CL if name == 'obdh' else OBMP2_CL)(hf)
-                        post.use_embed = False
-                        post.use_cl = False
-                        post.alphaa = tuple(cfg.alpha)
-                        post.niter = cfg.ob_cycles
-                        post.thresh = cfg.ob_tol
-                        # Set the grid for the UKS constructed inside standard_kernel.
-                        with lib.temporary_env(dft.gen_grid.Grids, level=cfg.grid):
-                            energy = post.kernel()
+                        from ob_backend import molecular_ob, obmp2_benchmark_energy
+                        ob_df = df.DF(mol, auxbasis=df.make_auxbasis(mol, mp2fit=True))
+                        post = molecular_ob(hf, name, alpha=cfg.alpha, cycles=cfg.ob_cycles,
+                                            tol=cfg.ob_tol, grid=cfg.grid, ob_df=ob_df)
+                        energy = post.kernel()
+                        if name == 'obmp2':
+                            energy = obmp2_benchmark_energy(post)
                         converged = post.converged
             else:
                 ks = dft.UKS(mol)
