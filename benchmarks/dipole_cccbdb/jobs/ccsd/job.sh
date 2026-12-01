@@ -7,8 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=12
 #SBATCH --threads-per-core=1
-#SBATCH --mem=50G
-#SBATCH --time=48:00:00
+#SBATCH --mem=30G
 #SBATCH --array=0-19%3
 set -euo pipefail
 
@@ -90,7 +89,7 @@ python -u "$INPUT_FILE" \
     --dipole "${DIPOLE_MODE:-ff}" --fields 0.0001 \
     --scf-cycles 200 --scf-tol 1e-10 --scf-grad-tol 1e-4 \
     --scf-aux none \
-    --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \
+    --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-27000}" \
     --resume "$@" >> "$OUTPUT_FILE" 2>&1
 
 end=$(date +%s)

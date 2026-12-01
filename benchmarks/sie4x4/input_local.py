@@ -7,18 +7,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from shared.local_run import LocalRun
 
 PROFILE = "quick"
-MODE = "scaling_v2"  # scaling_v2, dft, scaling_v1, or standard
+MODE = "scaling_v1"  # scaling_v2, dft, scaling_v1, or standard
 METHODS = None  # The selected mode's default method list.
-ALPHA_PAIRS = ((0.5, 0.4),)  # Each pair corresponds to one local scaling task.
-SYSTEMS = None  # quick: ("He2_plus",); job: all systems
-POINTS = None  # quick: ("R_1.0",); job: all distances and DL
-BASIS = None  # quick: 6-31g; job: aug-cc-pVDZ
+ALPHA_PAIRS = ((0.6, 0.4),)  # Each pair corresponds to one local scaling task.
+SYSTEMS = ("H2O_2_plus",)  # quick: ("He2_plus",); job: all systems
+POINTS = ("R_1.75",)  # quick: ("R_1.0",); job: all distances and DL
+BASIS = "aug-cc-pVDZ"  # quick: 6-31g; job: aug-cc-pVDZ
 GRID = 4
 NEIGHBOR_STEP = 0.1  # scaling_v2 job profile
 MERGE = None  # scaling_v2: skip for quick, summarize for job
 PLOTS = True  # Generate the scaling summary plots if MERGE requests a summary.
-THREADS = 2
-MAX_MEMORY_MB = 3000
+THREADS = 6
+MAX_MEMORY_MB = 8000
 
 DRIVERS = {
     "scaling_v2": ("methods/obdh/calc_OBDH_scaling.py", ("obdh", "obdh_1st")),
