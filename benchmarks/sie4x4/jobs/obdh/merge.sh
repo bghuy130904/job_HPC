@@ -20,7 +20,7 @@ trap 'rm -rf -- "$SUMMARY_TMP_DIR"' EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 module load python3.9
-source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv}/bin/activate" || exit 1
 unset PYTHONPATH
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 printf 'HDF5_USE_FILE_LOCKING=%s\n' "$HDF5_USE_FILE_LOCKING" >> "$SCAN_ROOT/scan_summary/summary.txt"

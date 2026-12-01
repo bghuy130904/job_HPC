@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 module load python3.9
-source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv}/bin/activate" || exit 1
 unset PYTHONPATH
 CODE_ROOT="${CODE_ROOT:-/home/giahuy/Code/job}"
 OUTPUT_DIR="${OUTPUT_DIR:-/data/giahuy/Result/benchmark-layout-v1/OBDH/dipole_moments/sp_v2}"

@@ -28,7 +28,7 @@ export TMPDIR="$JOB_SCRATCH_PATH"
 #Load các Module như bình thường
 
 module load python3.9
-source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv}/bin/activate" || exit 1
 unset PYTHONPATH
 
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK

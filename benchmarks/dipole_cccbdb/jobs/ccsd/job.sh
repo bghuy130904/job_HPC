@@ -53,7 +53,7 @@ if [[ "${1:-}" == "--merge" ]]; then
         exit 2
     fi
     module load python3.9
-    source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+    source "${PYCMF_V1_VENV:-/home/giahuy/.venv}/bin/activate" || exit 1
     unset PYTHONPATH
     exec python -u "$INPUT_FILE" --outdir "$OUTPUT_DIR" --merge \
         --ref-json "$REF_JSON" "$@" >> "$OUTPUT_DIR/merge.txt" 2>&1
@@ -75,7 +75,7 @@ mkdir -p "$TMPDIR"
 printf 'PySCF scratch: %s\nHDF5 file locking: %s\n' \
     "$PYSCF_TMPDIR" "$HDF5_USE_FILE_LOCKING" >> "$OUTPUT_FILE"
 module load python3.9
-source "${PYCMF_V1_VENV:-/home/giahuy/.venv-pycmf-v1}/bin/activate" || exit 1
+source "${PYCMF_V1_VENV:-/home/giahuy/.venv}/bin/activate" || exit 1
 unset PYTHONPATH
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK

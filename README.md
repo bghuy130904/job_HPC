@@ -43,21 +43,22 @@ Earlier dipole geometries remain under archive/dipole_152/earlier_inputs rather 
 
 ## Running benchmark-layout-v1
 
-Use a separate Python environment for pyCMF-v1. Both versions install the
-`pycmf` package. The validation below used pyCMF-v1 commit
+Install pyCMF-v1 into the existing HPC environment at `/home/giahuy/.venv`.
+The launcher uses this path by default. Set `PYCMF_V1_VENV` only when selecting
+a different environment. Both pyCMF versions install the `pycmf` package, so the
+editable installation replaces the version installed in this environment.
+The validation below used pyCMF-v1 commit
 `8d4ed33438d8264a01543cd35e27dce6ba410c4a` and PySCF 2.15.1.
 
+Clone the developer checkout once, then install it in editable mode:
+
 ```bash
-python3 -m venv "$HOME/.venv-pycmf-v1"
-source "$HOME/.venv-pycmf-v1/bin/activate"
-python -m pip install \
-  'pycmf @ git+https://github.com/QuantumLab-HCMUS/pyCMF-v1.git@8d4ed33438d8264a01543cd35e27dce6ba410c4a' \
-  'pyscf==2.15.1' pandas openpyxl matplotlib basis-set-exchange pytest
-python -c 'import pycmf, pyscf; print(pycmf.__file__, pyscf.__version__)'
+git clone https://github.com/QuantumLab-HCMUS/pyCMF-v1.git "$HOME/Code/pyCMF-v1"
+env -u PYTHONPATH "$HOME/.venv/bin/python" -m pip install --no-deps -e "$HOME/Code/pyCMF-v1"
+env -u PYTHONPATH "$HOME/.venv/bin/python" -c 'import pycmf, pyscf; print(pycmf.__file__, pyscf.__version__)'
 ```
 
-From this checkout, export `CODE_ROOT="$PWD"` before submitting. Python
-launchers use `PYCMF_V1_VENV` (default `/home/giahuy/.venv-pycmf-v1`). Default
+From the job_HPC checkout, export `CODE_ROOT="$PWD"` before submitting. Default
 calculation outputs go under `/data/giahuy/Result/benchmark-layout-v1/`, with the
 same method and benchmark subpaths. Start fresh runs when changing backend.
 The aldehyde MP2 launcher still targets the legacy 3.0R0 geometry, which was
