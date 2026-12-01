@@ -2,10 +2,10 @@
 #SBATCH --job-name=ccsd_dipole_cccbdb
 #SBATCH --output=/data/giahuy/Result/CCSD/dipole_cccbdb/_output/dipole_%A_%a.out
 #SBATCH --error=/data/giahuy/Result/CCSD/dipole_cccbdb/_error/dipole_%A_%a.err
-#SBATCH --partition=Bigmem
+#SBATCH --partition=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=12
+#SBATCH --cpus-per-task=10
 #SBATCH --threads-per-core=1
 #SBATCH --mem=30G
 #SBATCH --array=0-19%3
