@@ -1,0 +1,17 @@
+{
+  "He2_plus": {
+    "atoms": ["He", "He"], "charge": 1, "spin": 1,
+    "r0": 1.08, "distances": [1.08, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0],
+    "seeds": ["sym", "loc"]
+  },
+  "OH": {
+    "atoms": ["O", "H"], "charge": 0, "spin": 1,
+    "r0": 0.97, "distances": [0.97, 1.2, 1.45, 1.75, 2.0, 2.2],
+    "seeds": ["standard"]
+  },
+  "FH": {
+    "atoms": ["F", "H"], "charge": 0, "spin": 0,
+    "r0": 0.917, "distances": [0.917, 1.2, 1.5, 1.75, 2.0, 2.25],
+    "seeds": ["standard"]
+  }
+}

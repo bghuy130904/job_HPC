@@ -9,6 +9,7 @@ Organized from commit 822fd36915ff16abd392b9af3e16c99b1986dda9. The initial layo
 | dipole_152 | ccsd, dft, obdh | inputs/sp_inputs.json, inputs/nsp_inputs.json; references/ref_sp.json and ref_nsp.json |
 | dipole_cccbdb | ccsd, dft, obdh | 10 NIST experimental geometries in inputs/cccbdb_inputs.json; references/ref_cccbdb.json with source details in cccbdb_sources.json; reuses dipole_152 engine |
 | dipole_dissociation | ccsd, dft, obdh | inputs/dissociation_inputs.json; references/dissociation_reference.json |
+| rs_obdh_test | obdh, lc_obdh, rs_obdh, ccsd_t | [He₂⁺, OH, and FH stretch curves](benchmarks/rs_obdh_test/README.md) with a calculated CCSD(T) reference |
 | sie4x4 | dft, obdh; ORCA scripts under tools and jobs/orca | inputs/input.json; ORCA inputs generated per run |
 | mipc | mp2, obmp2, obdh, b2plyp, pbe0 | Geometries remain in the existing method scripts; extracting them is a separate code change |
 | aldehyde_cl | mp2, obdh | inputs/aldehyde.xyz and the existing geometry variants |
@@ -105,6 +106,7 @@ of submitting all 81 tasks. Its job profile runs the usual scaling summary.
 | [dipole_152](benchmarks/dipole_152/input_local.py) | AlH₂, OB job family | SP/NSP, CCSD/DFT/OB job family, molecules, estimator |
 | [dipole_cccbdb](benchmarks/dipole_cccbdb/input_local.py) | HF, OB job family | CCSD/DFT/OB job family, molecules, estimator |
 | [dipole_dissociation](benchmarks/dipole_dissociation/input_local.py) | FH at 0.75 and 1.00 Å, OB job family | CCSD/DFT/OB job family, systems, distances |
+| [rs_obdh_test](benchmarks/rs_obdh_test/input_local.py) | He₂⁺ at 1.08 and 3.00 Å, 6-31G | He₂⁺, OH, or FH, distances, OBDH parameters |
 | [torsional_pes](benchmarks/torsional_pes/input_local.py) | Ethanol, OBDH, CL1, 0°, 60°, 180° | MP2/OBDH, molecules, angles, shells |
 | [sie4x4](benchmarks/sie4x4/input_local.py) | Scaling v2, He₂⁺ at R/R0 = 1, alpha (0.5, 0.4), 6-31G | Scaling v2, DFT job, scaling v1 or standard, systems, points, alpha pairs |
 | [mipc](benchmarks/mipc/input_local.py) | MP2 complex driver, DFT grid level 0 | MP2/OBMP2/OBDH/PBE0/B2PLYP, complex/cation/ligands |
