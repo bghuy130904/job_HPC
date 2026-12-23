@@ -176,3 +176,15 @@ RS_CORR_SCAN=1 OUTPUT_DIR="$OB_DIR" bash benchmarks/rs_obdh_test/jobs/obdh/job.s
 The opt-in job defaults to array 3–4 (He2, Ne2) and includes the
 RSH-Fock diagnostic. The merge writes `scan.csv`, pairing any provided
 CCSD(T) data by system, distance and basis.
+
+For an additional compressed-geometry control, keep omega=0.3 and
+ac=1, initialize all four calculations from HF and cross the mixed/pure
+RSH exchange with mixed LYP/SR-PBE correlation. This isolates exchange
+and correlation choices without changing the OB solver:
+
+```bash
+python "$D" --system He2 --distances 2.5 --outdir "${OUT}_partition" --cache-eri \
+    --methods mix_x_lyp_c mix_x_sr_pbe_c rsh_x_lyp_c rsh_x_sr_pbe_c
+python "$D" --system Ne2 --distances 2.6 --outdir "${OUT}_partition" --cache-eri \
+    --methods mix_x_lyp_c mix_x_sr_pbe_c rsh_x_lyp_c rsh_x_sr_pbe_c
+```

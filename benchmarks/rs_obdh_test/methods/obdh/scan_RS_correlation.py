@@ -38,6 +38,18 @@ def diagnostic_variants():
         yield f"rsh_pbe_w{w:g}_ob_rsh_fock", xc, w, 1., "ob_rsh_fock"
 
 
+def partition_variants():
+    # Factorial isolation of the reference exchange/correlation choices.
+    # Use HF initialization in all four cases and keep ac=1, omega=0.3.
+    for xn, x in (
+        ("mix_x", "0.53*SR_HF(0.3) + LR_HF(0.3) + 0.47*GGA_X_PBE_ERF_GWS"),
+        ("rsh_x", "LR_HF(0.3) + GGA_X_PBE_ERF_GWS"),
+    ):
+        for cn, c in (("lyp_c", "0.73*LYP + 0.27*GGA_C_LYPR"),
+                      ("sr_pbe_c", "GGA_C_PBE_ERF_GWS")):
+            yield f"{xn}_{cn}", f"{x}, {c}", .3, 1., "ob"
+
+
 class RSHFockOBDH(ROBDH):
     """Use the current RSH Fock in the quadratic BCH term as a diagnostic."""
 
@@ -205,7 +217,7 @@ def main():
                    help="Also evaluate experimental RSH-Fock BCH control")
     p.add_argument("--cache-eri", action="store_true", help="Cache exact AO ERIs for RKS J/K")
     p.add_argument("--reflect", action="store_true", help="Explicitly compute both CP monomers")
-    p.add_argument("--methods", nargs="+", choices=[c[0] for c in (*variants(), *diagnostic_variants())])
+    p.add_argument("--methods", nargs="+", choices=[c[0] for c in (*variants(), *diagnostic_variants(), *partition_variants())])
     args = p.parse_args()
     if args.merge:
         merge(args.outdir, args.ref_dir)
@@ -213,7 +225,7 @@ def main():
     if not args.system:
         p.error("--system is required unless --merge is used")
     lib.num_threads(args.threads)
-    cases = ([c for c in (*variants(), *diagnostic_variants()) if c[0] in args.methods]
+    cases = ([c for c in (*variants(), *diagnostic_variants(), *partition_variants()) if c[0] in args.methods]
              if args.methods else list(variants()) + (list(diagnostic_variants()) if args.diagnostic else []))
     distances = args.distances or json.loads(INPUT.read_text())[args.system]["distances"]
     args.outdir.mkdir(parents=True, exist_ok=True)
