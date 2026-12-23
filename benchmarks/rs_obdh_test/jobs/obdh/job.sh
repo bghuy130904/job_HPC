@@ -28,7 +28,14 @@ export HDF5_USE_FILE_LOCKING=FALSE
 INPUT_FILE="$CODE_ROOT/benchmarks/rs_obdh_test/methods/obdh/calc_OBDH_standard.py"
 INPUT_JSON="$CODE_ROOT/benchmarks/rs_obdh_test/inputs/stretch_inputs.json"
 RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/benchmark-layout-v1/OBDH/rs_obdh_test}"
-if [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
+if [[ "${RS_HIERARCHY:-0}" == 1 && "${RS_CORR_SCAN:-0}" == 1 ]]; then
+    printf 'Select RS_HIERARCHY or RS_CORR_SCAN, not both.\n' >&2
+    exit 2
+fi
+if [[ "${RS_HIERARCHY:-0}" == 1 ]]; then
+    INPUT_FILE="$CODE_ROOT/benchmarks/rs_obdh_test/methods/obdh/bench_RS_hierarchy.py"
+    ARRAY_SPEC="${ARRAY_SPEC:-3-4%2}"
+elif [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
     INPUT_FILE="$CODE_ROOT/benchmarks/rs_obdh_test/methods/obdh/scan_RS_correlation.py"
     ARRAY_SPEC="${ARRAY_SPEC:-3-4%2}"
 else
@@ -59,8 +66,8 @@ fi
 
 SYS=(He2_plus OH FH He2 Ne2)
 S=${SYS[$SLURM_ARRAY_TASK_ID]}
-if [[ "${RS_CORR_SCAN:-0}" == 1 && "$S" != He2 && "$S" != Ne2 ]]; then
-    printf 'RS correlation scan supports He2 and Ne2 only.\n' >&2
+if [[ ( "${RS_CORR_SCAN:-0}" == 1 || "${RS_HIERARCHY:-0}" == 1 ) && "$S" != He2 && "$S" != Ne2 ]]; then
+    printf 'RS correlation scan and hierarchy support He2 and Ne2 only.\n' >&2
     exit 2
 fi
 METHODS=(obdh lc_obdh rs_obdh)
@@ -90,7 +97,13 @@ export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-if [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
+if [[ "${RS_HIERARCHY:-0}" == 1 ]]; then
+    python -u "$INPUT_FILE" \
+        --outdir "$OUTPUT_DIR" --system "$S" \
+        --basis "${BASIS:-aug-cc-pvtz}" --grid 4 \
+        --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \
+        "$@" >> "$OUTPUT_FILE" 2>&1
+elif [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
     python -u "$INPUT_FILE" \
         --outdir "$OUTPUT_DIR" --system "$S" \
         --basis "${BASIS:-aug-cc-pvtz}" --grid 4 \

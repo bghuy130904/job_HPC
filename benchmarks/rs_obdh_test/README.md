@@ -188,3 +188,63 @@ python "$D" --system He2 --distances 2.5 --outdir "${OUT}_partition" --cache-eri
 python "$D" --system Ne2 --distances 2.6 --outdir "${OUT}_partition" --cache-eri \
     --methods mix_x_lyp_c mix_x_sr_pbe_c rsh_x_lyp_c rsh_x_sr_pbe_c
 ```
+
+## Method hierarchy (neutral dimers)
+
+Use `methods/obdh/bench_RS_hierarchy.py` to compare standard full-range
+WFT/DFT, independent range-separated methods, matched perturbative double
+hybrids, and the OBDH variants at the same basis and CP geometry grid.
+The two deliberately uncompensated diagnostics are distinguished:
+`lr_hf_hamiltonian` applies erf(0.5 r)/r to LR J and K (different
+Hamiltonian; not a full-Coulomb energy approximation);
+`lr_xhf` keeps full Hartree and LR exchange only, with no short-range
+DFA complement. The latter can also be followed by LR-MP2.
+
+The physical-Hamiltonian comparisons include full-range HF, MP2,
+OBMP2, HF+dRPA; PBE, BLYP, PBE0, HSE06, LC-wPBE, CAM-B3LYP, wB97X;
+the B2PLYP and matched LC/RS-DH controls; pure RSH-PBE (omega 0.3,
+0.5) and RSH-LDA (omega 0.5) with LR-MP2 and LR direct RPA.
+PBE-QIDH and the GWS-based RSX-QIDH model use the published QIDH
+coefficients (the latter is not claimed to be identical to Gaussian's
+implementation). No empirical dispersion correction is added.
+
+The independent LR-dRPA uses the exact closed-shell singlet trace
+formula; the full-range and LR implementations were validated against
+independent imaginary-frequency ACFD quadrature. RSH+LR-CCSD(T) uses the
+same canonical RSH orbitals, Fock, and LR residual interaction at
+omega=0.5, keeping the short-range density functional at the RSH reference
+density. An assertion checks the canonical Fock and the initial MP2
+correlation against PySCF LR-MP2 before the CC iterations.
+
+The two fixed-orbital BCH2 controls share identical RSH orbitals,
+orbital energies and LR amplitudes, but differ in the HF vs RSH Fock
+used in the BCH contractions. The experimental RSH-Fock OB solver
+remains in this benchmark, not in the library core.
+
+Local (from job_HPC):
+
+```bash
+D=benchmarks/rs_obdh_test/methods/obdh/bench_RS_hierarchy.py
+OUT=results/rs_obdh_test/local/rs_hierarchy
+python "$D" --system He2 --outdir "$OUT" --threads 4
+python "$D" --system Ne2 --outdir "$OUT" --threads 4
+python "$D" --outdir "$OUT" --merge
+```
+
+Use `--controls-only` to omit the old OB/CC curves and the advanced
+LR-CC and BCH controls; choose `--methods` for selected cases in a
+separate output directory. Default runs use all methods, without fitting
+to the CCSD(T) values. Exact integral caching is used for RKS J/K.
+Both monomers are symmetry-equivalent; `--reflect` computes and checks
+each explicitly. The merged file is `hierarchy.csv`.
+
+HPC (same existing code root, venv, result and scratch paths):
+
+```bash
+RS_HIERARCHY=1 bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --submit
+RS_HIERARCHY=1 OUTPUT_DIR=".../completed_job_id" bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --merge
+```
+
+Default array 3–4 (He2 and Ne2), aug-cc-pVTZ. The other job modes and
+old path conventions are unchanged. This hierarchy is a neutral-dimer
+dispersion test, not a benchmark of ionic or covalent dissociation.
