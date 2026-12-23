@@ -28,7 +28,12 @@ export HDF5_USE_FILE_LOCKING=FALSE
 INPUT_FILE="$CODE_ROOT/benchmarks/rs_obdh_test/methods/obdh/calc_OBDH_standard.py"
 INPUT_JSON="$CODE_ROOT/benchmarks/rs_obdh_test/inputs/stretch_inputs.json"
 RESULT_ROOT="${RESULT_ROOT:-/data/giahuy/Result/benchmark-layout-v1/OBDH/rs_obdh_test}"
-ARRAY_SPEC="${ARRAY_SPEC:-0-2%2}"
+if [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
+    INPUT_FILE="$CODE_ROOT/benchmarks/rs_obdh_test/methods/obdh/scan_RS_correlation.py"
+    ARRAY_SPEC="${ARRAY_SPEC:-3-4%2}"
+else
+    ARRAY_SPEC="${ARRAY_SPEC:-0-2%2}"
+fi
 
 if [[ "${1:-}" == "--submit" ]]; then
     shift
@@ -54,6 +59,10 @@ fi
 
 SYS=(He2_plus OH FH He2 Ne2)
 S=${SYS[$SLURM_ARRAY_TASK_ID]}
+if [[ "${RS_CORR_SCAN:-0}" == 1 && "$S" != He2 && "$S" != Ne2 ]]; then
+    printf 'RS correlation scan supports He2 and Ne2 only.\n' >&2
+    exit 2
+fi
 METHODS=(obdh lc_obdh rs_obdh)
 if [[ "$S" != OH && "$S" != FH ]]; then
     METHODS+=(lc_obdh_lr_corr lc_obdh_sr_lyp)
@@ -81,14 +90,22 @@ export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-python -u "$INPUT_FILE" \
-    --input "$INPUT_JSON" --outdir "$OUTPUT_DIR" --system "$S" \
-    --methods "${METHODS[@]}" \
-    --basis "${BASIS:-aug-cc-pvtz}" \
-    --alpha "${ALPHA_X:-0.53}" "${ALPHA_C:-0.27}" --omega "${OMEGA:-0.3}" \
-    --grid 4 --ob-cycles 300 --ob-tol 1e-8 \
-    --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \
-    "$@" >> "$OUTPUT_FILE" 2>&1
+if [[ "${RS_CORR_SCAN:-0}" == 1 ]]; then
+    python -u "$INPUT_FILE" \
+        --outdir "$OUTPUT_DIR" --system "$S" \
+        --basis "${BASIS:-aug-cc-pvtz}" --grid 4 \
+        --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \
+        --diagnostic --cache-eri "$@" >> "$OUTPUT_FILE" 2>&1
+else
+    python -u "$INPUT_FILE" \
+        --input "$INPUT_JSON" --outdir "$OUTPUT_DIR" --system "$S" \
+        --methods "${METHODS[@]}" \
+        --basis "${BASIS:-aug-cc-pvtz}" \
+        --alpha "${ALPHA_X:-0.53}" "${ALPHA_C:-0.27}" --omega "${OMEGA:-0.3}" \
+        --grid 4 --ob-cycles 300 --ob-tol 1e-8 \
+        --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \
+        "$@" >> "$OUTPUT_FILE" 2>&1
+fi
 
 end=$(date +%s)
 runtime=$((end-start))

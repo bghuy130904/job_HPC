@@ -121,3 +121,58 @@ and retries incomplete rows. A changed setup requires a new output directory.
   For He₂⁺, check the reported populations before interpreting a
   seed-matched comparison. A seed can converge to different solutions under
   different methods.
+
+## SR-PBE / long-range correlation scan
+
+`methods/obdh/scan_RS_correlation.py` is an opt-in neutral-dimer
+experiment. It leaves the default OBDH/LC/RS calculations unchanged.
+It uses the same 10 distances per dimer and aug-cc-pVTZ basis, exact
+integrals, all electrons, grid 4, and CP monomer energies at each
+distance. For these identical spin-singlet fragments, one ghost
+monomer is doubled; `--reflect` computes both explicitly and asserts
+agreement. RKS and OB energy/gradient thresholds are respectively
+`1e-12/1e-7` and `1e-11/1e-7`.
+
+- `mix_ityh_w0.3_a0.27`: previous RS-OBDH with B88-derived SR exchange.
+- `mix_pbe_*`: replace only the SR DFT exchange by
+  `GGA_X_PBE_ERF_GWS` (retain 0.53 SR-HF, 1.0 LR-HF,
+  0.73 LYP + 0.27 SR-LYP). Scan omega 0.2–0.6 at ac=0.27 and
+  ac=0.27, 0.50, 0.75, 1 at omega=0.3. The LYP weights are
+  **fixed**, so this is an isolation test, not a balanced functional fit.
+- `rsh_pbe_*`: 100% LR-HF + SR-PBE exchange and SR-PBE correlation
+  (`GGA_C_PBE_ERF_GWS`), no full-range LYP, 100% LR-MP2 or
+  LR-OBMP2, at omega=0.3 and 0.5. Both start from the same
+  self-consistent RSH orbitals. The MP2 control asserts that the
+  existing BCH1 energy agrees with independent PySCF LR-MP2.
+- `*_ob_rsh_fock` (opt-in diagnostic): also replace the full-HF
+  Fock in the quadratic BCH term with the current RSH Fock.
+  The initial BCH2 energy is checked against LR-MP2 on canonical
+  RSH orbitals. This is a restricted, experimental control in the
+  benchmark, not a change to the pyCMF library.
+
+`--cache-eri` caches exact AO integrals for RKS J/K; no density fitting.
+Use a new output directory for different scientific settings. Point
+CSVs include the dimer and fragment total, reference and correlation
+energies, their CP differences, and convergence flags.
+
+Local (from the job repository, with the pyCMF-v1 environment active):
+
+```bash
+D=benchmarks/rs_obdh_test/methods/obdh/scan_RS_correlation.py
+OUT=results/rs_obdh_test/local/corr_scan
+python "$D" --system He2 --outdir "$OUT" --diagnostic --cache-eri
+python "$D" --system Ne2 --outdir "$OUT" --diagnostic --cache-eri
+python "$D" --outdir "$OUT" --merge
+```
+
+HPC (same paths, environment and temporary directory as the original job):
+
+```bash
+RS_CORR_SCAN=1 bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --submit
+# After completion; use the existing CCSD(T) curve.csv of the same basis.
+RS_CORR_SCAN=1 OUTPUT_DIR="$OB_DIR" bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --merge --ref-dir "$CC_DIR"
+```
+
+The opt-in job defaults to array 3–4 (He2, Ne2) and includes the
+RSH-Fock diagnostic. The merge writes `scan.csv`, pairing any provided
+CCSD(T) data by system, distance and basis.
