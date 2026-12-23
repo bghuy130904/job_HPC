@@ -46,12 +46,12 @@ if [[ "${1:-}" == "--merge" ]]; then
     exec python -u "$INPUT_FILE" --outdir "$OUTPUT_DIR" --merge "$@" \
         >> "$OUTPUT_DIR/merge.txt" 2>&1
 fi
-if [[ -z "${SLURM_JOB_ID:-}" || ! "${SLURM_ARRAY_TASK_ID:-}" =~ ^[0-2]$ ]]; then
+if [[ -z "${SLURM_JOB_ID:-}" || ! "${SLURM_ARRAY_TASK_ID:-}" =~ ^[0-4]$ ]]; then
     printf 'Use: bash %s --submit (run) or --merge (report)\n' "$0" >&2
     exit 2
 fi
 
-SYS=(He2_plus OH FH)
+SYS=(He2_plus OH FH He2 Ne2)
 S=${SYS[$SLURM_ARRAY_TASK_ID]}
 OUTPUT_DIR="${OUTPUT_DIR:-$RESULT_ROOT/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}"
 
@@ -79,7 +79,7 @@ export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 python -u "$INPUT_FILE" \
     --input "$INPUT_JSON" --outdir "$OUTPUT_DIR" --system "$S" \
     --methods ccsd_t \
-    --basis "${BASIS:-aug-cc-pvdz}" \
+    --basis "${BASIS:-aug-cc-pvtz}" \
     --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-27000}" \
     "$@" >> "$OUTPUT_FILE" 2>&1
 

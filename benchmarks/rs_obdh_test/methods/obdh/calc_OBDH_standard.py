@@ -13,7 +13,8 @@ import numpy as np
 from pyscf import __version__ as pyscf_version
 from pyscf import cc, gto, lib, scf
 
-METHODS = ("obdh", "lc_obdh", "rs_obdh", "ccsd_t")
+BASE_METHODS = ("obdh", "lc_obdh", "rs_obdh", "ccsd_t")
+METHODS = (*BASE_METHODS, "lc_obdh_lr_corr", "lc_obdh_sr_lyp")
 KCAL_PER_HARTREE = 627.509474
 
 
@@ -31,8 +32,9 @@ def ob_options(method, args):
     w = np.format_float_positional(args.omega, trim="-")
     x = f"{ax}*SR_HF({w}) + LR_HF({w}) + {1 - ax:.10f}*ITYH"
     c = f"{1 - ac:.10f}*LYP"
-    if method == "rs_obdh":
+    if method in ("rs_obdh", "lc_obdh_sr_lyp"):
         c += f" + {ac}*GGA_C_LYPR"
+    if method in ("rs_obdh", "lc_obdh_lr_corr"):
         opts["omega_corr"] = args.omega
     return dict(opts, xc=f"{x}, {c}")
 
@@ -55,9 +57,9 @@ def he_density(mol, seed):
 
 
 def run_scf(mol, seed):
-    mf = scf.UHF(mol)
+    mf = scf.RHF(mol) if seed == "rhf" else scf.UHF(mol)
     mf.max_cycle, mf.conv_tol, mf.conv_tol_grad = 200, 1e-10, 1e-6
-    dm0 = None if seed == "standard" else he_density(mol, seed)
+    dm0 = he_density(mol, seed) if seed in ("sym", "loc") else None
     mf.kernel(dm0=dm0)
     if not mf.converged:
         optimized = mf.newton().run(mo_coeff=mf.mo_coeff, mo_occ=mf.mo_occ)
@@ -75,7 +77,9 @@ def run_scf(mol, seed):
 
 
 def population_A(obj, mf):
-    dm = np.asarray(obj.make_rdm1()).sum(axis=0)
+    dm = np.asarray(obj.make_rdm1())
+    if dm.ndim == 3:
+        dm = dm.sum(axis=0)
     end = mf.mol.aoslice_by_atom()[0, 3]
     return float((dm @ mf.get_ovlp()).diagonal()[:end].sum())
 
@@ -100,17 +104,56 @@ def calculate(mf, method, args, pycmf):
             e_tot_Eh=float(solver.e_tot + triples),
         )
 
-    obj = pycmf.OBDH(mf, **ob_options(method, args)).run()
+    obj = pycmf.OBDH(mf, **ob_options(method, args))
+    initial = obj.build(*obj._init_orbitals())
+    obj.run()
     energy = float(obj.e_tot)
     if not math.isfinite(energy):
         return {"status": "ob_nonfinite"}
-    return {
+    data = {
         "status": "ok" if obj.converged else "ob_not_converged",
         "e_tot_Eh": energy,
         "e_ks_Eh": float(obj.e_ref),
         "s2_det": float(obj.spin_square()[0]),
         "population_A_det": population_A(obj, mf),
     }
+    if math.isfinite(initial.e_corr) and math.isfinite(initial.e_ref):
+        data.update(e_ob_corr_initial_Eh=float(initial.e_corr),
+                    e_ks_initial_Eh=float(initial.e_ref))
+    return data
+
+
+def fragment_energies(spec, distance, methods, args, pycmf, stream):
+    """Evaluate ionic asymptotes or ghost-basis monomers with the dimer methods."""
+    counterpoise = spec.get("counterpoise", False)
+    atoms = spec["atoms"]
+    totals = dict.fromkeys(methods, 0.0)
+    for index, (charge, spin) in enumerate(spec["fragments"]):
+        if counterpoise:
+            geometry = [
+                (atom if i == index else f"ghost-{atom}", (0, 0, i * distance))
+                for i, atom in enumerate(atoms)
+            ]
+        else:
+            geometry = [(atoms[index], (0, 0, 0))]
+        mol = gto.Mole()
+        mol.stdout = stream
+        mol.build(atom=geometry, basis=args.basis, charge=charge, spin=spin,
+                  unit="Angstrom", max_memory=args.max_memory, verbose=4)
+        mf = run_scf(mol, "standard" if spin else "rhf")
+        if not mf.converged:
+            raise RuntimeError(f"Fragment {index + 1} SCF did not converge")
+        for method in methods:
+            try:
+                result = calculate(mf, method, args, pycmf)
+                if result["status"] != "ok":
+                    raise RuntimeError(f"Fragment {index + 1} {method}: {result['status']}")
+                if totals[method] is not None:
+                    totals[method] += result["e_tot_Eh"]
+            except (RuntimeError, ValueError, ArithmeticError):
+                traceback.print_exc(file=stream)
+                totals[method] = None
+    return totals
 
 
 def save_rows(path, config, rows):
@@ -151,12 +194,14 @@ def run_system(name, spec, distances, args, pycmf, backend_id):
             raise SystemExit(f"{meta}: settings differ. Select a new output directory.")
         saved = {(r["r_A"], r["seed"], r["method"]): r for r in previous["rows"]}
 
+    fragments = {}
     for distance in distances:
         for seed in spec["seeds"]:
             pending = [
                 m
                 for m in args.methods
                 if saved.get((distance, seed, m), {}).get("status") != "ok"
+                or saved.get((distance, seed, m), {}).get("fragment_status") == "failed"
             ]
             if not pending:
                 continue
@@ -200,6 +245,16 @@ def run_system(name, spec, distances, args, pycmf, backend_id):
                         s2_hf=float(mf.spin_square()[0]),
                         population_A_hf=population_A(mf, mf),
                     )
+                if "fragments" in spec:
+                    fragment_key = distance if spec.get("counterpoise") else None
+                    if fragment_key not in fragments:
+                        try:
+                            fragments[fragment_key] = fragment_energies(
+                                spec, distance, args.methods, args, pycmf, stream
+                            )
+                        except (RuntimeError, ValueError, ArithmeticError):
+                            traceback.print_exc(file=stream)
+                            fragments[fragment_key] = {}
                 for method in pending:
                     row = dict(common, method=method)
                     if method != "ccsd_t":
@@ -216,6 +271,15 @@ def run_system(name, spec, distances, args, pycmf, backend_id):
                         except (RuntimeError, ValueError, ArithmeticError):
                             traceback.print_exc(file=stream)
                             row["status"] = "method_error"
+                    if "fragments" in spec:
+                        energy = fragments[fragment_key].get(method)
+                        row["fragment_status"] = "failed" if energy is None else "ok"
+                        if energy is not None:
+                            row["e_fragments_Eh"] = energy
+                            if row["status"] == "ok":
+                                row["interaction_kcal_mol"] = (
+                                    row["e_tot_Eh"] - energy
+                                ) * KCAL_PER_HARTREE
                     saved[(distance, seed, method)] = row
                     status = row["status"]
                     print(
@@ -274,6 +338,12 @@ def merge(args):
         )
         if delta is not None and ref_delta is not None:
             row["deltaE_error_kcal_mol"] = delta - ref_delta
+        if ref and "interaction_kcal_mol" in ref:
+            row["ccsdt_interaction_kcal_mol"] = ref["interaction_kcal_mol"]
+            if "interaction_kcal_mol" in row:
+                row["interaction_error_kcal_mol"] = (
+                    row["interaction_kcal_mol"] - ref["interaction_kcal_mol"]
+                )
         if row["status"] == "ok" and ref and ref["status"] == "ok":
             row["ccsdt_e_tot_Eh"] = ref["e_tot_Eh"]
             row["point_error_kcal_mol"] = (
@@ -293,10 +363,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path)
     parser.add_argument("--outdir", required=True, type=Path)
-    parser.add_argument("--methods", nargs="+", choices=METHODS, default=METHODS)
+    parser.add_argument("--methods", nargs="+", choices=METHODS, default=BASE_METHODS)
     parser.add_argument("--system", nargs="+")
     parser.add_argument("--distances", nargs="+", type=float)
-    parser.add_argument("--basis", default="aug-cc-pvdz")
+    parser.add_argument("--basis", default="aug-cc-pvtz")
     parser.add_argument("--alpha", nargs=2, type=float, default=(0.53, 0.27))
     parser.add_argument("--omega", type=float, default=0.3)
     parser.add_argument("--grid", type=int, default=4)
@@ -342,7 +412,7 @@ def main():
         parser.error("--distances requires one system and values from its input grid")
     import pycmf
 
-    if "rs_obdh" in args.methods:
+    if {"rs_obdh", "lc_obdh_lr_corr"}.intersection(args.methods):
         from pycmf.mol.obdh import ROBDH
 
         if not hasattr(ROBDH, "omega_corr"):

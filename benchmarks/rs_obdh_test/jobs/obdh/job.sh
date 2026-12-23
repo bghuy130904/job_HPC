@@ -47,13 +47,17 @@ if [[ "${1:-}" == "--merge" ]]; then
     exec python -u "$INPUT_FILE" --outdir "$OUTPUT_DIR" --merge "$@" \
         >> "$OUTPUT_DIR/merge.txt" 2>&1
 fi
-if [[ -z "${SLURM_JOB_ID:-}" || ! "${SLURM_ARRAY_TASK_ID:-}" =~ ^[0-2]$ ]]; then
+if [[ -z "${SLURM_JOB_ID:-}" || ! "${SLURM_ARRAY_TASK_ID:-}" =~ ^[0-4]$ ]]; then
     printf 'Use: bash %s --submit (run) or --merge (report)\n' "$0" >&2
     exit 2
 fi
 
-SYS=(He2_plus OH FH)
+SYS=(He2_plus OH FH He2 Ne2)
 S=${SYS[$SLURM_ARRAY_TASK_ID]}
+METHODS=(obdh lc_obdh rs_obdh)
+if [[ "$S" != OH && "$S" != FH ]]; then
+    METHODS+=(lc_obdh_lr_corr lc_obdh_sr_lyp)
+fi
 OUTPUT_DIR="${OUTPUT_DIR:-$RESULT_ROOT/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}"
 
 start=$(date +%s)
@@ -79,8 +83,8 @@ export MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
 python -u "$INPUT_FILE" \
     --input "$INPUT_JSON" --outdir "$OUTPUT_DIR" --system "$S" \
-    --methods obdh lc_obdh rs_obdh \
-    --basis "${BASIS:-aug-cc-pvdz}" \
+    --methods "${METHODS[@]}" \
+    --basis "${BASIS:-aug-cc-pvtz}" \
     --alpha "${ALPHA_X:-0.53}" "${ALPHA_C:-0.27}" --omega "${OMEGA:-0.3}" \
     --grid 4 --ob-cycles 300 --ob-tol 1e-8 \
     --threads "$SLURM_CPUS_PER_TASK" --max-memory "${MAX_MEMORY:-47000}" \

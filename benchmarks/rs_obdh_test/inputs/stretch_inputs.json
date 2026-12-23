@@ -1,8 +1,8 @@
 {
   "He2_plus": {
     "atoms": ["He", "He"], "charge": 1, "spin": 1,
-    "r0": 1.08, "distances": [1.08, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0],
-    "seeds": ["sym", "loc"]
+    "r0": 1.08, "distances": [1.08, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 50.0],
+    "seeds": ["sym", "loc"], "fragments": [[0, 0], [1, 1]]
   },
   "OH": {
     "atoms": ["O", "H"], "charge": 0, "spin": 1,
@@ -13,5 +13,15 @@
     "atoms": ["F", "H"], "charge": 0, "spin": 0,
     "r0": 0.917, "distances": [0.917, 1.2, 1.5, 1.75, 2.0, 2.25],
     "seeds": ["standard"]
+  },
+  "He2": {
+    "atoms": ["He", "He"], "charge": 0, "spin": 0,
+    "r0": 3.0, "distances": [2.5, 2.8, 3.0, 3.2, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0],
+    "seeds": ["rhf"], "fragments": [[0, 0], [0, 0]], "counterpoise": true
+  },
+  "Ne2": {
+    "atoms": ["Ne", "Ne"], "charge": 0, "spin": 0,
+    "r0": 3.1, "distances": [2.6, 2.9, 3.1, 3.3, 3.6, 4.0, 5.0, 6.0, 8.0, 10.0],
+    "seeds": ["rhf"], "fragments": [[0, 0], [0, 0]], "counterpoise": true
   }
 }

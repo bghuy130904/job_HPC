@@ -1,33 +1,47 @@
 # RS-OBDH bond-stretch benchmark
 
-This benchmark compares OBDH, LC-OBDH and RS-OBDH with a UHF-based CCSD(T)
-reference on identical geometries in the same basis.
+This benchmark compares OBDH, LC-OBDH and RS-OBDH with CCSD(T) on identical
+geometries in the same basis. The aug-cc-pVTZ correlation audit spans the
+He₂⁺ dissociation curve and the interaction curves of neutral He₂ and Ne₂.
 
 | System | Charge, spin | Anchor (Å) | Purpose |
 | --- | --- | --- | --- |
 | He₂⁺ | +1, doublet | 1.08 | Revisit the localized and delocalized solutions seen in the LC-OBDH pilot |
+| He₂ | 0, singlet | 3.00 | Resolve the dispersion well and long-distance tail |
+| Ne₂ | 0, singlet | 3.10 | Check the dispersion curve with more electrons |
 | OH | 0, doublet | 0.97 | Stress-test open-shell OBDH convergence as the O–H bond stretches |
 | FH | 0, singlet | 0.917 | Use the bond from the existing dipole dissociation benchmark to probe spin breaking |
 
 The selected distances are in `inputs/stretch_inputs.json`. All methods
 use exact AO integrals in the same basis, with all electrons correlated.
-Each geometry is initialized independently. Each method uses the same UHF
-input for a given seed and geometry. He₂⁺ uses separate symmetric and
+Each geometry is initialized independently. Each method uses the same HF
+input for a given seed and geometry. Neutral He₂ and Ne₂ use RHF and
+Boys–Bernardi counterpoise at every distance, with each monomer in the
+dimer's ghost basis. He₂⁺ uses separate symmetric and
 localized beta-density seeds (`sym` and `loc`). These names label
 the initial densities. The `population_A_hf` and `population_A_det`
-columns show where the final solutions actually land. OH and FH use the
-existing `shared/projection.py` UHF stability procedure after convergence.
+columns show where the final solutions actually land. The ion curve extends
+to 50 Å and uses the energy of the isolated integer-charge fragments
+He + He⁺ as its asymptote. OH and FH use the existing
+`shared/projection.py` UHF stability procedure after convergence.
 
 | Method key | Exchange | DFA correlation | OBMP2 integrals |
 | --- | --- | --- | --- |
 | `obdh` | Global B88/HF | Scaled LYP | Full Coulomb |
 | `lc_obdh` | Short-range ITYH/HF and full long-range HF exchange | Scaled LYP | Full Coulomb |
+| `lc_obdh_lr_corr` | Same as LC-OBDH | Scaled LYP | Long-range Coulomb |
+| `lc_obdh_sr_lyp` | Same as LC-OBDH | Scaled LYP plus short-range LYP | Full Coulomb |
 | `rs_obdh` | Same exchange as LC-OBDH | Scaled LYP plus short-range LYP (`GGA_C_LYPR`) | Long-range Coulomb |
 
 Default parameters are `a_x=0.53`, `a_c=0.27` and `omega=0.3` inverse bohr.
-These are a B2PLYP-derived starting pair and a trial range parameter.
+These are a B2PLYP-derived starting pair and a trial range parameter. The
+two intermediate variants isolate the effects of changing the OBMP2
+integrals and adding the short-range DFA term while holding exchange fixed.
+The correlation kernel in these variants changes the ERIs used in the
+amplitudes and amplitude-linear BCH contractions. The BCH HF Fock remains
+full Coulomb, and the SCF updates the orbital energies with the OBDH Fock.
 The CCSD(T) job computes CCSD and the perturbative triples correction
-from the same UHF reference. The deepest stretches can challenge
+from the same HF reference. The deepest stretches can challenge
 single-reference CCSD(T) even when CCSD converges. Check the saved UHF
 spin, branch population and triples correction before interpreting those
 points. See [Taube and Bartlett, J. Chem. Phys. 128, 044110](https://doi.org/10.1063/1.2830236).
@@ -45,8 +59,8 @@ python benchmarks/rs_obdh_test/input_local.py --profile job --dry-run
 python benchmarks/rs_obdh_test/input_local.py --profile job
 `^
 
-The first command runs He₂⁺ at 1.08 and 3.00 Å in 6-31G. The job profile uses
-the full input grid and aug-cc-pVDZ. Local output follows
+The first command runs He₂⁺ at 1.08 and 3.00 Å. The job profile runs the
+full He₂⁺, He₂ and Ne₂ grids. Both profiles use aug-cc-pVTZ. Local output follows
 `results/rs_obdh_test/local/<timestamp>/`, including a temporary PySCF
 directory managed by `shared/local_run.py`.
 
@@ -54,17 +68,17 @@ directory managed by `shared/local_run.py`.
 
 Run from the job_HPC checkout. The job scripts follow the
 `dipole_cccbdb` layout, with the same code root, virtual environment and
-/data result conventions. The array order is `0=He2_plus`, `1=OH`,
-`2=FH`. Each task runs one full curve. For example,
-`ARRAY_SPEC=0` submits only He₂⁺.
+/data result conventions. The array order is `0=He2_plus`, `1=OH`, `2=FH`,
+`3=He2`, `4=Ne2`. Each task runs one full curve. The default array is `0-2%2`.
+Select `ARRAY_SPEC=0,3,4%2` for the correlation audit.
 
 `^bash
 cd /home/giahuy/Code/job
-bash benchmarks/rs_obdh_test/jobs/ccsdt/job.sh --submit
-bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --submit
+ARRAY_SPEC=0,3,4%2 bash benchmarks/rs_obdh_test/jobs/ccsdt/job.sh --submit
+ARRAY_SPEC=0,3,4%2 bash benchmarks/rs_obdh_test/jobs/obdh/job.sh --submit
 `^
 
-Both methods default to aug-cc-pVDZ. Set `BASIS` identically for both jobs
+Both methods default to aug-cc-pVTZ. Set `BASIS` identically for both jobs
 when changing it. The OBDH job reads `ALPHA_X`, `ALPHA_C` and `OMEGA`
 from the environment. Both launchers load `python3.9` and activate
 `/home/giahuy/.venv`, with the existing `PYCMF_V1_VENV` override.
@@ -96,6 +110,12 @@ and retries incomplete rows. A changed setup requires a new output directory.
   same geometry, basis and starting seed.
 - `deltaE_error_kcal_mol` compares curve shapes after subtracting each
   method's own energy at the specified anchor `r0_A`.
+- `interaction_kcal_mol` is the dimer energy minus the sum of the two
+  fragment energies. It is counterpoise-corrected for neutral dimers and
+  measured from He + He⁺ for the ion. `interaction_error_kcal_mol` compares
+  this quantity to CCSD(T).
+- `e_ob_corr_initial_Eh` records the scaled OBMP2 contribution at the input
+  HF orbitals. `e_ks_initial_Eh` is the DFA reference at the same orbitals.
 - Failed or missing energies have an explicit status and no calculated error.
   Both the point and anchor must converge to report a relative-energy error.
   For He₂⁺, check the reported populations before interpreting a
